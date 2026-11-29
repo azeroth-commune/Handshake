@@ -98,6 +98,37 @@ local function build()
   end)
 end
 
+-- Quelle étape du contrat cet échange fait (retour du test à deux, 29/11) : un contrat à apports se fait en deux échanges
+-- (1 : les composants contre la caution ; 2 : la livraison contre caution rendue + prix), ou en un seul quand l'artisan a
+-- déjà l'objet : alors la caution n'a pas à circuler, seul le prix passe. Lu sur ce qui est posé, des deux côtés ; nil
+-- pour une vente simple (une seule étape) ou tant que rien du contrat n'est posé. Le verdict, lui, reste le solde (P1).
+function ns.etapeEchange(c, s)
+  if #c.m == 0 then return nil end
+  -- Seulement ce qui reste dû : un objet déjà échangé en entier, reposé en trop, ne vaut rien et ne fait pas une étape.
+  local fait = function(id) return math.max((c.got or {})[id] or 0, (c.gave or {})[id] or 0) end
+  local function pose(list)
+    for _, l in ipairs(list) do
+      if l.qty - fait(l.id) > 0 and (s.give.items[l.id] or 0) + (s.get.items[l.id] or 0) > 0 then return true end
+    end
+  end
+  local apports, livraison = pose(c.m), pose(c.o)
+  -- Aucun montant dans ces phrases : le compte est celui du solde, en dessous (des apports déjà donnés le changent).
+  if apports and livraison then return "les deux étapes d'un coup : composants et livraison, la caution se compense" end
+  if apports then return "étape 1 : les composants contre la caution" end
+  if livraison then return "étape 2 : la livraison contre le paiement" end
+end
+
+-- L'or que je dois poser dans cet échange pour que le solde tombe à zéro, jamais plus : ce que je reçois ici, moins la
+-- valeur de mes objets posés. placed = ce que « Remplir ma part » vient de poser ({[id]=qté}) : l'échange affiché peut
+-- avoir un temps de retard, et sans eux la caution (étape 1) partait avec l'objet livré (étape 2), les deux mélangées.
+function ns.orDu(c, me, s, placed)
+  local items = {}
+  for id, q in pairs(s.give.items) do items[id] = q end
+  for id, q in pairs(placed or {}) do items[id] = math.max(items[id] or 0, q) end
+  local r = ns.ctEvaluate(c, me, setmetatable({ give = { items = items, money = 0 } }, { __index = s }), GetServerTime())
+  return math.max(0, math.floor((c.net or 0) + r.valueIn - r.valueOut))
+end
+
 local function lineText(c, me, s, r)
   local artisan = me == c.artisan
   local inList, outList = artisan and c.m or c.o, artisan and c.o or c.m
@@ -105,6 +136,8 @@ local function lineText(c, me, s, r)
   local peer = c.peer or {}
   local t = { ("|cffffd100%s|r"):format(ns.identity(peer.name, peer.guid)),
     ("v%s · empreinte %s"):format(c.v, c.hash:sub(1, 8)) }
+  local etape = ns.etapeEchange(c, s)
+  if etape then t[#t + 1] = "|cffffffffCet échange, " .. etape .. "|r" end
   local function block(title, list, here, done, word)
     if #list == 0 then return end
     t[#t + 1] = "|cffffd100" .. title .. "|r"
@@ -177,10 +210,9 @@ end
 -- emplacement libre du sac, puis posée au second passage (0,8 s plus tard). Jamais plus que dû : au pire, il en manque
 -- et le chat le dit.
 local setTradeMoney = (C_TradeInfo and C_TradeInfo.SetTradeMoney) or SetTradeMoney -- Forever : seulement C_TradeInfo
-local function setMoney(c)
+local function setMoney(c, placed)
   local s = read()
-  local r = ns.ctEvaluate(c, ns.me(), s, GetServerTime())
-  local owe = math.max(0, math.floor((c.net or 0) + r.valueIn - (r.valueOut - s.give.money)))
+  local owe = ns.orDu(c, ns.me(), s, placed)
   if owe > API.GetMoney() then return print("|cffe64d4dContrats :|r pas assez d'or pour " .. money(owe) .. ".") end
   if owe == s.give.money then return end
   if not setTradeMoney then return print("|cffe64d4dContrats :|r pose l'or à la main : " .. money(owe) .. ".") end
@@ -240,7 +272,7 @@ local function fill(c, st, canCut)
         local ts = freeSlot()
         if not ts then
           print("Contrats : les 6 cases sont prises, le reste au prochain échange.")
-          return C_Timer.After(0.6, function() setMoney(c) end)
+          return C_Timer.After(0.6, function() setMoney(c, st.placed) end)
         end
         C_Container.PickupContainerItem(p.bag, p.slot)
         ClickTradeButton(ts)
@@ -260,7 +292,7 @@ local function fill(c, st, canCut)
     end
   end
   if cutting then return C_Timer.After(0.8, function() fill(c, st, false) end) end
-  C_Timer.After(0.6, function() setMoney(c) end)
+  C_Timer.After(0.6, function() setMoney(c, st.placed) end)
 end
 
 local function onFill()

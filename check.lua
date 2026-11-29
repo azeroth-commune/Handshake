@@ -1777,6 +1777,37 @@ do
   w, cut, rest = piles({ 1 }, 3)
   assert(w == "1" and not cut and rest == 2, "pas assez dans les sacs : ce qui manque")
 end
+-- L'or dû et l'étape d'un échange (test à deux du 29/11) : contrat à apports, 5 pommes (30 pc de caution l'unité) contre
+-- 1 paire de gants (2 pa = caution rendue 1 pa 50 + prix 50 pc). Je suis l'artisan.
+do
+  local LUI = "Player-1-0000C0DE"
+  local c = { origin = LUI, id = "1", v = "2", client = LUI, artisan = MOI, status = "signe", d = GetServerTime() + 86400,
+    hash = "00000000000000e1", m = { { id = 111, qty = 5, unit = 30 } }, o = { { id = 222, qty = 1, unit = 200 } },
+    peer = { guid = LUI, name = "Lui" } }
+  local function snap(give, get, gm) return { partner = "Lui", guid = LUI, give = { items = give, money = 0 }, get = { items = get, money = gm or 0 } } end
+  assert(ns.orDu(c, MOI, snap({}, { [111] = 5 })) == 150, "étape 1 : la caution des composants reçus")
+  assert(ns.orDu(c, MOI, snap({ [222] = 1 }, { [111] = 5 })) == 0, "les deux d'un coup : pas de caution, mes gants valent plus")
+  assert(ns.orDu(c, MOI, snap({}, { [111] = 5 }), { [222] = 1 }) == 0,
+    "mes gants tout juste posés, pas encore affichés par l'échange : comptés quand même, pas de caution mélangée")
+  assert(ns.orDu(c, MOI, snap({ [222] = 1 }, {}, 200)) == 0, "étape 2 : rien à poser, il paie")
+  assert(ns.orDu(c, LUI, snap({ [111] = 5 }, { [222] = 1 })) == 50, "côté client, les deux d'un coup : seul le prix passe")
+  assert(ns.orDu(c, LUI, snap({}, { [222] = 1 })) == 200, "côté client, étape 2 : caution rendue + prix")
+  assert(ns.etapeEchange(c, snap({}, { [111] = 5 })):find("étape 1", 1, true), "étape 1")
+  assert(ns.etapeEchange(c, snap({ [222] = 1 }, {})):find("étape 2", 1, true), "étape 2")
+  assert(ns.etapeEchange(c, snap({ [222] = 1 }, { [111] = 5 })):find("les deux étapes", 1, true), "les deux d'un coup")
+  assert(ns.etapeEchange(c, snap({}, {})) == nil, "rien du contrat posé : rien à dire")
+  -- Jamais plus que le calcul sans les objets tout juste posés (relecture) : placed ne peut que baisser l'or dû.
+  for _, cas in ipairs({ { {}, { [111] = 5 }, { [222] = 1 } }, { {}, { [111] = 2 }, { [222] = 3 } }, { { [222] = 1 }, {}, { [999] = 4 } } }) do
+    assert(ns.orDu(c, MOI, snap(cas[1], cas[2]), cas[3]) <= ns.orDu(c, MOI, snap(cas[1], cas[2])), "placed ne fait jamais poser plus")
+  end
+  -- Étape 1 déjà faite (5 pommes reçues, caution versée) : des pommes reposées en trop ne font pas une étape.
+  c.got, c.net = { [111] = 5 }, 0
+  assert(ns.etapeEchange(c, snap({ [222] = 1 }, { [111] = 2 })):find("étape 2", 1, true), "apports déjà reçus : c'est l'étape 2")
+  assert(ns.orDu(c, LUI, snap({}, { [222] = 1 })) == 200, "le client doit alors caution rendue + prix")
+  c.got, c.net = nil, nil
+  c.m = {}
+  assert(ns.etapeEchange(c, snap({ [222] = 1 }, {})) == nil, "vente simple : une seule étape, rien à dire")
+end
 print("Handshake : remplir ma part OK")
 
 -- Archivage (#72) : un contrat terminé (clos, refusé, retiré, échu) est archivé d'office, sauf le dernier terminé ; un
