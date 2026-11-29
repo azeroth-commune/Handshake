@@ -72,6 +72,7 @@ test("commande à la main → demande → contrat", function()
     m.player, m.tip = ARTISAN, 20000
     bouton(HandshakeMainFrame, "Préparer la demande"):Click()
     assertTrue(HandshakeContratsFrame:IsShown(), "le brouillon s'ouvre dans les contrats")
+    assertFalse(HandshakeMainFrame:IsShown(), "la Commande à la main laisse la place aux Contrats")
     local ct = HandshakeDB.contracts[m.contrat]
     assertEquals("brouillon", ct.status)
     -- son Handshake a répondu (#71) : le contrat part par Handshake

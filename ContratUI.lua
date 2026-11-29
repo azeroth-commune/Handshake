@@ -781,6 +781,7 @@ end
 function ns.openContracts(key)
   if not frame then build() end
   frame:Show()
+  frame:Raise() -- déjà ouverte sous une autre fenêtre (la Commande à la main) : elle passe devant, Show seul ne le fait pas
   if key then shownKey = key end
   refresh()
 end

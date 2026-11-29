@@ -210,11 +210,14 @@ local function build()
     if o.reponse then
       local n, err = ns.ctReplyFromOrder(o)
       if not n then return say(err) end
+      frame:Hide()
       return ns.openContracts(ns.ctKey(n))
     end
     local ct, err = ns.mainPreparer(o)
     if not ct then return say(err) end
-    refresh()
+    -- La suite se passe dans Contrats (relire, « Envoyer ») : cette fenêtre lui laisse la place, sinon le brouillon
+    -- reste dessous et rien ne part (retour du test à deux, 29/11).
+    frame:Hide()
     ns.openContracts(ns.ctKey(ct))
   end)
   frame.go:SetPoint("BOTTOMLEFT", 14, 12)
