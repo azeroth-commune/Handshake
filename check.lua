@@ -1677,6 +1677,18 @@ socle({ objets = { [2840] = { nom = "Barre de cuivre" } }, recettes = {
 assert(ns.recipes()[5] and ns.findItem("barre de cuivre") == 2840 and ns.findItem("Fonte du cuivre") == 2840, "un objet par son nom, ou celui de sa recette")
 assert(ns.itemLabel(2840) == "Barre de cuivre" and ns.itemLabel(2841) == "objet 2841", "son nom, à défaut « objet <id> »")
 aucunReleve("noms")
+-- Les données relevées se lisent par les questions du socle (ADR 0005 de l'atelier, #83) : aucun fichier de Handshake ne nomme
+-- plus l'accès d'avant, ni les SavedVariables du socle, ni ne passe de tables à ses assistants.
+for f in HSTOC:gmatch("([%w_]+%.lua)") do
+  local code = io.open("Handshake/" .. f):read("*a"):gsub("%-%-[^\n]*", "")
+  for _, m in ipairs({ ":Lire(", "Souscrire", "PrixMarchands", "MaisonHV", "QuandReleve", "RetenirObjet", "nomsDeSession",
+    "AzerothCommuneDB", "AzerothCommuneItems", "AzerothCommuneMarket", ":PrixAchat(" }) do
+    assert(not code:find(m, 1, true), f .. " : " .. m)
+  end
+  for _, motif in ipairs({ "NomObjet%([^)]*,", "TrouverObjet%([^)]*,", "PrixAchat%([^,)]*,[^,)]*," }) do
+    assert(not code:find(motif), f .. " : des tables passées au socle (" .. motif .. ")")
+  end
+end
 -- Handshake ne livre plus de réserve et ne remet plus rien au socle (Handshake#36).
 local hstoc = io.open("Handshake/Handshake.toc"):read("*a")
 assert(not hstoc:find("RecettesReserve", 1, true), "plus de réserve dans la TOC de Handshake")

@@ -1,15 +1,13 @@
 -- Handshake, la base : les données dont les contrats ont besoin (fenêtres, montants, noms d'objets : le socle).
--- Aucune donnée relevée n'est sauvegardée ici (ADR 0002 de l'atelier) : base des recettes (vérifier les besoins d'un
--- contrat), marchands et cours de l'HV (prix d'achat : caution, estimation), objets (noms, recherche) sont lus par le
--- socle (requis, lib:Lire) ; l'HV passe par son scan ou par un fournisseur (Auctionator…), les recettes connues de mes persos
--- servent aux Annonces lues (Annonce.lua). L'arbre et ses données (sacs, métiers des persos) sont à Composants.
--- HandshakeDB ne garde que les données propres de Handshake : commandes, contrats, réglages.
+-- Aucune donnée relevée n'est sauvegardée ici (ADR 0002 de l'atelier) : elles se lisent par les questions du socle Azeroth
+-- Commune (requis, ADR 0005 de l'atelier), et poser une question y souscrit : BaseDesRecettes (vérifier les besoins d'un
+-- contrat), Personnages et Metiers (ce que mes persos savent fabriquer, pour les Annonces lues : Annonce.lua), PrixAchat et
+-- EtatHV (caution, estimation : Contrat.lua), Objet, NomObjet et TrouverObjet (noms). L'arbre et ses données (sacs,
+-- métiers des persos) sont à Composants. HandshakeDB ne garde que les données propres de Handshake : commandes, contrats,
+-- réglages.
 local _, ns = ...
 
 local lib = AzerothCommune
--- Ce que Handshake lit : le socle ne relève que les types auxquels un add-on a souscrit (GameData#4).
--- « recettes connues » : les Annonces lues (Annonce.lua), ce que mes persos savent fabriquer.
-for _, t in ipairs({ "base des recettes", "marchands", "objets", "cours de l'HV", "recettes connues" }) do lib:Souscrire(t) end
 
 ---------------------------------------------------------------------------------------------------
 -- Accès aux données (par les questions du socle)
@@ -35,10 +33,6 @@ function ns.jeSaisFabriquer()
   end
   return objets, sorts, mesMetiers
 end
--- Noms d'objets : le catalogue des objets du socle, sinon ceux arrivés du serveur cette session, en mémoire seulement.
-local nomsDeSession = {}
-function ns.items() return lib:Lire("objets") or nomsDeSession end
-
 -- Le nom complet « Prénom Nom » d'un destinataire (un « -Royaume » retiré, lib.Destinataire), nil s'il n'y a qu'un
 -- prénom : le serveur refuse un chuchotement au prénom seul (LibCommune#35). Aucun nom de famille n'est deviné.
 function ns.nomComplet(nom)
@@ -47,14 +41,13 @@ function ns.nomComplet(nom)
 end
 
 ---------------------------------------------------------------------------------------------------
--- Montants, noms d'objets, fenêtres : ceux du socle. Un nom d'objet arrivé du serveur est retenu en mémoire
--- (nomsDeSession), jamais sauvegardé.
+-- Montants, noms d'objets, fenêtres : ceux du socle. Un nom d'objet qui lui manque, le socle le demande au serveur et le
+-- retient pour la session.
 ns.money, ns.moneyShort, ns.moneySigned, ns.newWindow = lib.Argent, lib.ArgentCourt, lib.ArgentSigne, lib.Fenetre
-function ns.rememberItem(id) return lib.RetenirObjet(id, nomsDeSession) end
-function ns.itemLabel(id) return lib.NomObjet(id, ns.items(), nomsDeSession) end
-function ns.findItem(text) return lib.TrouverObjet(text, ns.items(), ns.recipes()) end
+function ns.itemLabel(id) return lib.NomObjet(id) end
+function ns.findItem(text) return lib.TrouverObjet(text) end
 -- La barre de recherche de la commande à la main est celle du socle (AzerothCommune.RechercheObjets, #60) : objets vus et
--- objets fabriqués de la base des recettes (Handshake souscrit aux deux types ci-dessus).
+-- objets fabriqués de la base des recettes (sa question, ChercherObjets, y souscrit).
 
 ---------------------------------------------------------------------------------------------------
 -- Les données relevées ne se sauvegardent plus ici (ADR 0002 de l'atelier) : on purge celles d'un Handshake d'avant
