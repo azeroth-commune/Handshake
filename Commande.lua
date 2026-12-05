@@ -255,7 +255,9 @@ local function part(p, c, dem, v)
     return v
   end
   v.lines, v.apports = {}, {}
-  local bloc, mes = dem().blocDe[c.bloc], ns.projetApports(p) or {} -- (dem : calculé avec ces apports)
+  local d, mes = dem(), {}
+  local bloc = d.blocDe[c.bloc]
+  for _, a in ipairs(d.apports) do mes[a.id] = true end -- les cases apportées de cet arbre (apport > 0)
   for _, l in ipairs(bloc and bloc.livre or {}) do v.lines[#v.lines + 1] = { id = l.id, qty = l.qty } end
   for _, e in ipairs(bloc and bloc.entre or {}) do if e.autreBloc or mes[e.id] then v.apports[e.id] = true end end
   return v
