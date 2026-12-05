@@ -411,9 +411,10 @@ end
 
 ---------------------------------------------------------------------------------------------------
 -- Texte échangé
+-- Le lien d'un objet (Objet du socle : relevé, catalogue ou cache du jeu), à défaut « [son nom] », à défaut « [objet <id>] ».
 local function chatLink(id)
-  local it = ns.items()[id]
-  return (it and it.link) or select(2, C_Item.GetItemInfo(id)) or ("[" .. ((it and it.name) or ("objet " .. id)) .. "]")
+  local o = AzerothCommune.Objet(id)
+  return (o and o.lien) or ("[" .. ((o and o.nom) or ("objet " .. id)) .. "]")
 end
 ns.lienObjet = chatLink
 

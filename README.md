@@ -56,5 +56,6 @@ qui se branche sur Composants (`Composants.Emplacements`), jamais l'inverse.
 ## Développement
 
 Lien symbolique de ce dossier dans `Interface/AddOns/` du jeu, `/reload` suffit. Vérifier, depuis le dossier des add-ons :
-`luajit Handshake/check.lua` (charge le socle et Composants voisins ; « sans Composants » en le retirant), puis
+`luajit Handshake/check.lua` (charge le socle voisin par son adapter de test, qui reçoit les données relevées en forme
+des réponses de ses questions, et Composants voisin ; « sans Composants » en le retirant), puis
 `tools/sim.sh test Handshake` et `tools/sim.sh erreurs` dans l'atelier, avec et sans Composants dans les racines.

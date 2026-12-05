@@ -512,14 +512,15 @@ test("Réponse : Lancer attend la signature ; Finie quand le contrat est clos, p
         m = {}, o = { { id = 10721, qty = 1, unit = 50000 } }, d = GetServerTime() + 86400,
         hash = "00000000cafe0061", status = "a_signer", author = "Player-1-0000B0B0", peer = { guid = "Player-1-0000B0B0", name = "Bob Dupont" } }
     HandshakeDB.contracts[cle] = c
-    -- Les sacs du test (le socle les lit par AzerothCommune.Conteneurs), rendus à la fin.
-    local sacs, G = {}, { Conteneurs = AzerothCommune.Conteneurs, GetItemCount = C_Item.GetItemCount }
-    AzerothCommune.Conteneurs = function(garder)
-        local items = {}
-        for id, n in pairs(sacs) do items[#items + 1] = { id = id, count = n } end
-        return garder("Backpack") and { b = { items = items } } or {}
+    -- Les sacs du test, donnés au socle par son adapter (mon inventaire, lu à l'instant) ; GetItemCount rendu à la fin.
+    local sacs, G = {}, { GetItemCount = C_Item.GetItemCount }
+    local function poserSacs()
+        local inv = {}
+        for id, n in pairs(sacs) do inv[id] = { sacs = n } end
+        AzerothCommuneTest.remplir({ inventaires = { [UnitGUID("player")] = inv } })
     end
     C_Item.GetItemCount = function(id) return sacs[id] or 0 end
+    poserSacs()
     local p
     local ok, err = pcall(function()
         SlashCmdList.HANDSHAKECONTRAT()
@@ -546,17 +547,19 @@ test("Réponse : Lancer attend la signature ; Finie quand le contrat est clos, p
         -- L'objet fait, dans les sacs : rien à réunir, son propre contrat ne retient pas en Réunir ; l'arbre est plein mais
         -- le contrat n'est pas clos : Fabriquer, pas Finie.
         sacs = { [10721] = 1 }
+        poserSacs()
         Composants.Rafraichir()
         assertEquals("fabriquer", p.phase, "son contrat ne compte pas dans clos : Fabriquer")
         Composants.Rafraichir()
         assertEquals("fabriquer", p.phase, "l'arbre plein, le contrat pas clos : pas Finie")
         -- Livré par l'échange vérifié : l'objet a quitté les sacs, le contrat est clos ; Finie.
         sacs = {}
+        poserSacs()
         c.status = "clos"
         Composants.Rafraichir()
         assertEquals("fini", p.phase, "clos : Finie, même l'objet parti")
     end)
-    AzerothCommune.Conteneurs, C_Item.GetItemCount = G.Conteneurs, G.GetItemCount
+    C_Item.GetItemCount = G.GetItemCount
     if p then Composants.Supprimer(p.id) end
     HandshakeDB.contracts[cle] = nil
     if not ok then error(err, 0) end
