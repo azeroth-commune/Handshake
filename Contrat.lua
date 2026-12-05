@@ -109,7 +109,8 @@ end
 -- P8 (SECURITE.md, n° 13) : TON estimation des termes du contrat c, d'après ton dernier scan de l'HV, vue depuis ta place
 -- (me). La fiche du contrat (ns.ctDescribe) et la page du projet lisent ces nombres, rien n'est estimé ailleurs. Les prix
 -- d'achat sont ceux du socle (AzerothCommune.PrixAchat : marchand ou HV, gardés par lui le temps d'une image).
---   scanned : date du scan du socle, à défaut le fournisseur des prix de l'HV (EtatHV ; nil = jamais) ; composants : ce que coûteraient les apports, hors ceux sans prix connu ;
+--   scanned : date du scan du socle, à défaut le fournisseur des prix de l'HV (EtatHV ; nil = jamais) ; composants : ce que
+--   coûteraient les apports, hors ceux sans prix connu ;
 --   manquants : combien n'ont pas de prix (estimation incomplète) ; ecart : caution − composants, en % des composants ;
 --   alerte : au-delà de 10 % dans le sens où je perds (client : caution trop basse ; artisan : trop haute) ; perte : ce
 --   que je perds au plus si l'autre disparaît après l'étape 1 ; valeur : ce que valent les objets livrés (hors sans prix).
