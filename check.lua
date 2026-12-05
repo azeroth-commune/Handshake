@@ -1,9 +1,10 @@
 -- Vérification hors jeu (non chargée par la TOC) : luajit Handshake/check.lua, depuis le dossier des add-ons.
 -- Juste assez de l'API WoW pour les commandes, les contrats et le texte. Le socle Azeroth Commune est chargé avant, comme
--- dans le jeu : ses SavedVariables (AzerothCommuneDB, AzerothCommuneItems, AzerothCommuneMarket) servent de données, lues
--- par ses vrais accesseurs. Composants (dossier voisin) est chargé aussi, comme en jeu quand les deux sont là : les
--- projets, leur arbre et leurs blocs viennent de son API publique ; « sans Composants » est vérifié plus bas en le
--- retirant. Rien de relevé n'est écrit dans HandshakeDB (ADR 0002 de l'atelier).
+-- dans le jeu, par son adapter de test (AzerothCommune/tests/adaptateur/socle.lua, #128) : les données relevées lui sont
+-- données en forme des réponses de ses questions (AC.remplir, par socle() plus bas), jamais écrites dans ses SavedVariables.
+-- Composants (dossier voisin) est chargé aussi, comme en jeu quand les deux sont là : les projets, leur arbre et leurs blocs
+-- viennent de son API publique ; « sans Composants » est vérifié plus bas en le retirant. Rien de relevé n'est écrit dans
+-- HandshakeDB (ADR 0002 de l'atelier).
 local noop = function() end
 local stubMT = { __index = function() return noop end }
 CreateFrame = function() return setmetatable({}, stubMT) end
@@ -16,23 +17,16 @@ geterrorhandler = function() return function(e) error(e, 0) end end
 UnitFactionGroup = function() return "Alliance" end
 -- Un perso est rangé sous son GUID ; son numéro de serveur est le royaume du socle (LibCommune#35).
 UnitGUID = function(u) if u == "player" then return "Player-6942-0000000E" end end
-AzerothCommuneDB, AzerothCommuneItems, AzerothCommuneMarket = { recipes = {}, chars = {}, lots = {} }, { items = {} }, {}
+UnitName = function() return "Moi", "Dupont" end
 HandshakeDB = {}
 -- Rien de relevé dans les SavedVariables de Handshake : seulement ses données propres.
 local RELEVES = { "recipes", "chars", "items", "market" }
 local function aucunReleve(quand)
   for _, k in ipairs(RELEVES) do assert(HandshakeDB[k] == nil, quand .. " : relevé « " .. k .. " » écrit dans HandshakeDB") end
 end
--- Le socle (dépôt voisin, chargé avant Handshake comme dans le jeu), fichiers dans l'ordre de sa TOC avec son espace de
--- noms privé : fenêtres, montants, noms d'objets, capture, cours de l'HV (son scan, sinon Auctionator…), la base.
--- ponytail: VendorData.lua et RecettesReserve.lua (générés, ignorés par git) sont sautés : les marchands et la réserve des
--- recettes sont ceux du test (acns.recettesReserve).
-local acns = {}
-for f in io.open("AzerothCommune/AzerothCommune.toc"):read("*a"):gmatch("([%w_]+)%.lua") do
-  if f ~= "VendorData" and f ~= "RecettesReserve" and f ~= "CatalogueObjets" then assert(loadfile("AzerothCommune/" .. f .. ".lua"))("AzerothCommune", acns) end
-end
--- Handshake, puis Composants, puis l'entrée en jeu (PLAYER_LOGIN) : Handshake se branche sur Composants (l'ordre de
--- chargement n'y fait rien).
+-- Le socle, par son adapter (les bouchons posés ci-dessus restent), puis Handshake, puis Composants, puis l'entrée en jeu
+-- (PLAYER_LOGIN) : Handshake se branche sur Composants (l'ordre de chargement n'y fait rien).
+local AC = dofile("AzerothCommune/tests/adaptateur/socle.lua")
 local ns, cns = {}, {}
 local HSTOC = io.open("Handshake/Handshake.toc"):read("*a")
 for f in HSTOC:gmatch("([%w_]+)%.lua") do assert(loadfile("Handshake/" .. f .. ".lua"))("Handshake", ns) end
@@ -51,34 +45,38 @@ local commune = AzerothCommune
 assert(ns.newWindow == commune.Fenetre and ns.money == commune.Argent and ns.moneyShort == commune.ArgentCourt
   and ns.moneySigned == commune.ArgentSigne, "fenêtres et montants : ceux du socle, plus de copie")
 assert(not io.open("Handshake/Donnees.lua"):read("*a"):find("CreateFrame(\"Frame\", name", 1, true), "plus de copie de la fenêtre")
--- Les données des arbres : HV, recettes, persos ; mes sacs et ma banque (lus par Composants, par le socle).
-UnitName = function() return "Moi", "Dupont" end
 local MOI = UnitGUID("player")
-local function donnees(d) -- d.sacs / d.banque = { [id] = nombre }, d.persos = fiches des autres persos dans la base du socle
-  local function sac(t)
-    local items = {}
-    for id, n in pairs(t or {}) do items[#items + 1] = { id = id, count = n } end
-    return { b = { items = items } }
+-- Les données relevées du test, données au socle par son adapter. AC.remplir le remet à neuf à chaque appel : etat garde ce
+-- qui a été donné, socle(d) en change des champs (false : le retire) et redonne le tout. hv = les cours ({ [id] = { min, qty,
+-- tiers } }, la date du scan : scan) ; sacs / banque = { [id] = nombre } du perso connecté au moment de l'appel ; recettes,
+-- metiers et personnages (mes persos), objets ({ [id] = { nom, lien } }, OBJETS ci-dessous), marchands : tels quels.
+local etat = {}
+local function socle(d)
+  for k, v in pairs(d) do etat[k] = v or nil end
+  local mien = {}
+  for lieu, t in pairs({ sacs = etat.sacs or {}, banque = etat.banque or {} }) do
+    for id, n in pairs(t) do mien[id] = mien[id] or {}; mien[id][lieu] = n end
   end
-  AzerothCommuneMarket = { ["6942-Alliance"] = { scanned = "test", items = d.hv } }
-  AzerothCommuneDB.recipes = d.recettes
-  AzerothCommuneDB.chars = d.persos or {}
-  AzerothCommuneDB.chars[MOI] = { bank = sac(d.banque) }
-  commune.Conteneurs = function(garder) return garder("Backpack") and sac(d.sacs) or {} end -- mes sacs, lus à l'instant
+  AC.remplir({ cours = etat.hv, scan = etat.hv and (etat.scan or "test"), recettes = etat.recettes, metiers = etat.metiers,
+    personnages = etat.personnages, objets = etat.objets, marchands = etat.marchands, inventaires = { [AC.moi()] = mien } })
 end
-local realContainers = commune.Conteneurs
--- Marteau (10 bronzes) et cuirasse (20 bronzes), bronze = cuivre + étain, ×2 par fonte. Forge : Bel 164 connaît le
--- marteau, pas la cuirasse ; minage : Alt 90.
+-- Les objets nommés du test, avec leur lien ; une fois donnés (socle{ objets = OBJETS }), un objet ajouté l'est au prochain socle().
+local OBJETS = {}
+local function link(id, name) return ("|cff1eff00|Hitem:%d::::::::31:::::::::|h[%s]|h|r"):format(id, name) end
+local function nommer(id, nom) OBJETS[id] = { nom = nom, lien = link(id, nom) } end
+-- Les données des arbres : HV, recettes, persos (lus par Composants, par le socle). Marteau (10 bronzes) et cuirasse (20
+-- bronzes), bronze = cuivre + étain, ×2 par fonte. Forge : Bel 164 connaît le marteau, pas la cuirasse ; minage : Alt 90.
+local GBE1, GA17 = "Player-6942-00000BE1", "Player-6942-00000A17"
 local mk = { [2770] = { tiers = { { price = 10, qty = 999 } } }, [2771] = { tiers = { { price = 10, qty = 999 } } },
   [5500] = { tiers = { { price = 500, qty = 999 } } }, [2841] = { tiers = { { price = 100, qty = 999 } } },
   [5541] = { tiers = { { price = 99999, qty = 9 } } }, [2870] = { tiers = { { price = 99999, qty = 9 } } } }
 local bronzeR = { name = "Fonte du bronze", output = 2841, made_min = 2, profession = "Minage", reagents = { { id = 2770, qty = 1 }, { id = 2771, qty = 1 } } }
-donnees({ hv = mk, recettes = {
+socle({ hv = mk, objets = OBJETS, recettes = {
   [1] = { name = "Marteau", output = 5541, profession = "Forge", level = 100, reagents = { { id = 2841, qty = 10 }, { id = 5500, qty = 1 } } },
   [2] = { name = "Cuirasse", output = 2870, profession = "Forge", reagents = { { id = 2841, qty = 20 }, { id = 5500, qty = 2 } } },
   [3] = bronzeR },
-  persos = { ["Player-6942-00000BE1"] = { nom = "Bel Dupont", recipes = { Forge = { rank = 164, known = { [1] = "easy" } } } },
-    ["Player-6942-00000A17"] = { nom = "Alt Dupont", recipes = { Minage = { rank = 90, known = {} } } } } })
+  personnages = { [GBE1] = { nom = "Bel Dupont" }, [GA17] = { nom = "Alt Dupont" } },
+  metiers = { [GBE1] = { Forge = { rang = 164, connues = { [1] = true } } }, [GA17] = { Minage = { rang = 90, connues = {} } } } })
 local function both(choix) -- un projet « marteau + cuirasse », avec ses choix de case
   local p = C.NouveauProjet({ lines = { { id = 5541, qty = 1 }, { id = 2870, qty = 1 } } })
   for id, c in pairs(choix or {}) do C.Choix(p, id, c) end
@@ -136,7 +134,7 @@ do
     and vues[1].apports[5500], "un autre supprimé : ses commandes et ses apports, toujours à lui")
 end
 print("Handshake : commandes et apports hors du projet OK")
-commune.Conteneurs, AzerothCommuneDB.chars = realContainers, {}
+socle({ metiers = false, personnages = false })
 
 -- Suggestions de la commande à la main : la recherche d'objets du socle (AzerothCommune#49), pas d'index à Handshake.
 assert(ns.chercherObjets == nil and ns.rechercheObjets == nil and ns.itemIndex == nil and ns.suggestItems == nil, "la recherche du socle")
@@ -144,12 +142,10 @@ assert(io.open("Handshake/CommandeMain.lua"):read("*a"):find("AzerothCommune.Rec
 
 
 -- Texte échangé : liens réels (~80 caractères), découpés sous 255, relus à l'identique.
-local function link(id, name) return ("|cff1eff00|Hitem:%d::::::::31:::::::::|h[%s]|h|r"):format(id, name) end
-AzerothCommuneItems.items = { [7963] = { name = "Claymore en mithril", link = link(7963, "Claymore en mithril") },
-  [7920] = { name = "Camail en mithril", link = link(7920, "Camail en mithril") },
-  [7927] = { name = "Gants ornés en mithril", link = link(7927, "Gants ornés en mithril") },
-  [3858] = { name = "Minerai de mithril", link = link(3858, "Minerai de mithril") },
-  [7989] = { name = "Plans : Claymore en mithril" } }
+nommer(7963, "Claymore en mithril"); nommer(7920, "Camail en mithril"); nommer(7927, "Gants ornés en mithril")
+nommer(3858, "Minerai de mithril")
+OBJETS[7989] = { nom = "Plans : Claymore en mithril" }
+socle({})
 local order = { lines = { { id = 7963, qty = 1 }, { id = 7920, qty = 1 }, { id = 7927, qty = 2 } } }
 local msgs = ns.listMessages("Commande", order.lines, "· pourboire 5 po · je fournis les composants")
 assert(#msgs >= 2, "trop long pour un message")
@@ -175,7 +171,7 @@ print("Handshake : texte échangé OK")
 -- Annonce (#51) : « WTB [lien] xN, [lien] xM » en un seul message de 255 octets au plus, par le formateur de la demande
 -- en clair ; trop d'objets : coupée entre deux liens, « … » au bout, chaque lien entier.
 do
-  local claym, camail = AzerothCommuneItems.items[7963].link, AzerothCommuneItems.items[7920].link
+  local claym, camail = OBJETS[7963].lien, OBJETS[7920].lien
   local a = ns.annonceTexte({ lines = { { id = 7963, qty = 1 }, { id = 7920, qty = 3 } } })
   assert(a == "WTB " .. claym .. " x1, " .. camail .. " x3", a)
   assert(a == ns.listMessages("WTB", { { id = 7963, qty = 1 }, { id = 7920, qty = 3 } }, nil, true)[1], "le même formateur que la demande en clair")
@@ -327,16 +323,16 @@ print("Handshake : annoncer par Trade Board OK")
 -- et coupé avant tout affichage ; les demandes vieillissent ; « Répondre » chuchote à l'auteur.
 do
   local t, dits, chuchotes = 5000, {}, {}
-  local G0, P0, W0, chars0 = GetTime, print, ns.whisper, AzerothCommuneDB.chars
+  local G0, P0, W0 = GetTime, print, ns.whisper
   GetTime = function() return t end
   local T0 = time
   time = function(x) if x then return T0(x) end return t end
   print = function(s) dits[#dits + 1] = s end
   ns.whisper = function(msg, cible) chuchotes[#chuchotes + 1] = { msg = msg, cible = cible } end
   -- Un perso sait faire le marteau (recette 1 : objet 5541) ; personne la cuirasse (recette 2 : 2870).
-  AzerothCommuneDB.chars = { [MOI] = { recipes = { Forge = { rank = 150, known = { [1] = "easy" } } } } }
-  local marteau = link(5541, "Marteau")
-  AzerothCommuneItems.items[5541] = { name = "Marteau", link = marteau }
+  nommer(5541, "Marteau")
+  local marteau = OBJETS[5541].lien
+  socle({ metiers = { [MOI] = { Forge = { rang = 150, connues = { [1] = true } } } } })
   local function canal(msg, qui, guid, base)
     ns.lireCanal("CHAT_MSG_CHANNEL", msg, qui, "", "2. " .. (base or "Commerce - Ville"), qui, "", 0, 2, base or "Commerce - Ville", 0, 1, guid or "Player-6942-00000B0B")
   end
@@ -375,7 +371,8 @@ do
   assert(#chuchotes == 1 and chuchotes[1].cible == bob.qui and chuchotes[1].msg:find("Hitem:5541") and bob.repondu, "Répondre : un chuchotement à l'auteur")
   t = t + ns.DEMANDE_DUREE + 1
   assert(#ns.demandesLues() == 0, "les vieilles demandes disparaissent")
-  GetTime, print, ns.whisper, AzerothCommuneDB.chars, time = G0, P0, W0, chars0, T0
+  GetTime, print, ns.whisper, time = G0, P0, W0, T0
+  socle({ metiers = false })
 end
 print("Handshake : demandes lues OK")
 
@@ -385,14 +382,15 @@ print("Handshake : demandes lues OK")
 -- demande : la même lecture, d'un faux auteur « Essai », et la raison d'un refus dans le chat.
 do
   local t, dits, chuchotes = 20000, {}, {}
-  local G0, P0, W0, chars0 = GetTime, print, ns.whisper, AzerothCommuneDB.chars
+  local G0, P0, W0 = GetTime, print, ns.whisper
   GetTime = function() return t end
   local T0 = time
   time = function(x) if x then return T0(x) end return t end
   print = function(s) dits[#dits + 1] = s end
   ns.whisper = function(msg, cible) chuchotes[#chuchotes + 1] = { msg = msg, cible = cible } end
-  AzerothCommuneDB.chars = { [MOI] = { recipes = { Forge = { rank = 150, known = { [1] = "easy" } } } } }
-  local marteau = AzerothCommuneItems.items[5541].link
+  local mesMetiers = { [MOI] = { Forge = { rang = 150, connues = { [1] = true } } } }
+  socle({ metiers = mesMetiers })
+  local marteau = OBJETS[5541].lien
   local function canal(msg, qui)
     return ns.lireCanal("CHAT_MSG_CHANNEL", msg, qui, "", "2. Commerce - Ville", qui, "", 0, 2, "Commerce - Ville", 0, 1, "Player-6942-0000" .. #qui .. "F00")
   end
@@ -411,7 +409,9 @@ do
   canal("cherche ma blacksmithe", "Cid Lebrun")
   -- Une offre de service qui achète aussi ses composants (« WTB » plus loin) n'est pas une demande de métier ; ni un
   -- achat de composants tapé sans lien (« cuir » seul ne nomme pas le métier), même quand un perso a le Travail du cuir.
-  AzerothCommuneDB.chars["Player-6942-00000C01"] = { recipes = { ["Travail du cuir"] = { rank = 1, known = {} } } }
+  local GC01 = "Player-6942-00000C01"
+  mesMetiers[GC01] = { ["Travail du cuir"] = { rang = 1, connues = {} } }
+  socle({ metiers = mesMetiers, personnages = { [GC01] = { nom = "Cuir Dupont" } } })
   canal("WTS BS services, WTB mats", "Cid Lebrun")
   canal("LFW bs, also WTB arcanite", "Cid Lebrun")
   canal("WTB cuir lourd x20", "Cid Lebrun")
@@ -431,7 +431,8 @@ do
   local gus = de("Gus Marteau")
   assert(#gus == 1 and gus[1].id == 5541 and not gus[1].metier, "le lien de l'objet l'emporte sur le métier")
   -- Un métier qu'un autre perso a (même sans recette notée) compte ; mots avec accents tels qu'écrits.
-  AzerothCommuneDB.chars["Player-6942-00000A17"] = { recipes = { Couture = { rank = 1, known = {} } } }
+  mesMetiers[GA17] = { Couture = { rang = 1, connues = {} } }
+  socle({ metiers = mesMetiers, personnages = { [GC01] = { nom = "Cuir Dupont" }, [GA17] = { nom = "Alt Dupont" } } })
   canal("cherche couturière", "Ida Fil")
   assert(#de("Ida Fil") == 1 and de("Ida Fil")[1].metier == "Couture", "couturière : Couture")
   -- Piégée : nettoyée comme les autres.
@@ -470,7 +471,8 @@ do
     "Répondre sur un essai : à moi-même, " .. tostring(chuchotes[2] and chuchotes[2].cible))
   t = t + ns.DEMANDE_DUREE + 1
   assert(#ns.demandesLues() == 0, "elles vieillissent comme les autres")
-  GetTime, print, ns.whisper, AzerothCommuneDB.chars, time = G0, P0, W0, chars0, T0
+  GetTime, print, ns.whisper, time = G0, P0, W0, T0
+  socle({ metiers = false, personnages = false })
 end
 -- Le format de couleur des clients récents, |cnIQ2: (couleur par qualité, vu en jeu le 23/11 : « LF blacksmith for cnIQ2:[Eperons en mithril] ») : retiré.
 do
@@ -486,13 +488,13 @@ print("Handshake : demandes par métier OK")
 -- nettoyées), les vieilles sont oubliées.
 do
   local dits, stubMT0 = {}, getmetatable(CreateFrame())
-  local T0, P0, chars0, GT0 = time, print, AzerothCommuneDB.chars, GetTime
+  local T0, P0, GT0 = time, print, GetTime
   local t = T0({ year = 2026, month = 11, day = 23, hour = 14, min = 10, sec = 0 })
   GetTime = function() return 50000 end
   time = function(x) if x then return T0(x) end return t end
   print = function(s) dits[#dits + 1] = s end
-  AzerothCommuneDB.chars = { [MOI] = { recipes = { Forge = { rank = 150, known = { [1] = "easy" } } } } }
-  local marteau = AzerothCommuneItems.items[5541].link
+  socle({ metiers = { [MOI] = { Forge = { rang = 150, connues = { [1] = true } } } } })
+  local marteau = OBJETS[5541].lien
   -- Un /reload : Annonce.lua rechargé (sa mémoire repart à zéro), puis l'entrée en jeu (PLAYER_LOGIN).
   local function recharger()
     local C0, ev = CreateFrame, nil
@@ -563,7 +565,8 @@ do
   t = t + ns.DEMANDE_DUREE + 1
   assert(#ns.demandesLues() == 0 and next(HandshakeDB.demandes[MOI]) == nil, "elles vieillissent, gardées comprises")
   ChatFrame1, ChatFrame2, NUM_CHAT_WINDOWS = nil, nil, nil
-  time, print, AzerothCommuneDB.chars, GetTime = T0, P0, chars0, GT0
+  time, print, GetTime = T0, P0, GT0
+  socle({ metiers = false })
 end
 print("Handshake : historique du chat et /reload OK")
 
@@ -854,10 +857,10 @@ print("Handshake : échanges vérifiés et contrat clos OK")
 -- offre 3 po. Contrat v1 : caution = prix de marché du cuir seulement ; la claymore = sa part de caution + l'offre.
 as(BOB)
 UnitFactionGroup = function() return "Alliance" end
-AzerothCommuneMarket = { ["6942-Alliance"] = { scanned = "hier", items = { [3858] = { tiers = { { price = 200, qty = 999 } } },
-  [4234] = { tiers = { { price = 500, qty = 999 } } }, [7963] = { tiers = { { price = 99999, qty = 9 } } } } } }
-AzerothCommuneDB.recipes = { [1] = { name = "Claymore", output = 7963, reagents = { { id = 3858, qty = 30 }, { id = 4234, qty = 4 } } } }
-AzerothCommuneItems.items[4234] = { name = "Cuir lourd", link = link(4234, "Cuir lourd") }
+nommer(4234, "Cuir lourd")
+local claymoreR = { name = "Claymore", output = 7963, reagents = { { id = 3858, qty = 30 }, { id = 4234, qty = 4 } } }
+socle({ hv = { [3858] = { tiers = { { price = 200, qty = 999 } } }, [4234] = { tiers = { { price = 500, qty = 999 } } },
+  [7963] = { tiers = { { price = 99999, qty = 9 } } } }, scan = "hier", recettes = { [1] = claymoreR } })
 local demande = projetPour(BELN, 30000, { { id = 7963, qty = 1 } })
 ns.projetApport(demande, 4234, true)
 local dres = ns.arbreDemande(demande, ns.projetApports(demande))
@@ -923,7 +926,7 @@ print("Handshake : mode debug, le Testeur OK")
 -- #49 : un projet à lignes fabrication (Composants#7). « Tout le projet » : la fabrication devient l'objet produit × fois,
 -- l'enchantement (rien de produit) aucune ligne ; demande, brouillon et son écart, envoi en clair ne plantent plus.
 do
-  AzerothCommuneDB.recipes[2] = { name = "Enchantement", reagents = { { id = 3858, qty = 1 } } }
+  socle({ recettes = { [1] = claymoreR, [2] = { name = "Enchantement", reagents = { { id = 3858, qty = 1 } } } } })
   local fab = C.NouveauProjet({ lines = { { recette = 1, fois = 2 }, { recette = 2, fois = 3 } } })
   C.Tenir(fab, "test") -- comme Maîtrise
   ns.projetArtisan(fab, BELN)
@@ -938,7 +941,8 @@ do
   ns.sendOrder(ns.projetCommande(fab))
   ns.whisper = realWhisper
   assert(partis >= 1, "en clair : chuchoté")
-  HandshakeDB.contracts[ns.ctKey(ct)], AzerothCommuneDB.recipes[2] = nil, nil
+  HandshakeDB.contracts[ns.ctKey(ct)] = nil
+  socle({ recettes = { [1] = claymoreR } })
   C.Tenir(fab, nil)
   C.Supprimer(fab.id)
 end
@@ -1143,12 +1147,15 @@ local function tiers(prix)
   for id, p in pairs(prix) do t[id] = { tiers = { { price = p, qty = 999 } } } end
   return t
 end
-AzerothCommuneMarket = { ["6942-Alliance"] = { scanned = "hier", items = tiers({ [2770] = 10, [2771] = 10, [5500] = 500, [2841] = 100, [5541] = 99999, [2870] = 99999 }) } }
-AzerothCommuneDB.recipes = {
-  [1] = { name = "Marteau", output = 5541, profession = "Forge", reagents = { { id = 2841, qty = 10 }, { id = 5500, qty = 1 } } },
-  [2] = { name = "Cuirasse", output = 2870, profession = "Forge", reagents = { { id = 2841, qty = 20 } } },
-  [3] = { name = "Fonte du bronze", output = 2841, made_min = 2, profession = "Minage", reagents = { { id = 2770, qty = 1 }, { id = 2771, qty = 1 } } },
-}
+local function recettesForge(bronzesCuirasse)
+  return {
+    [1] = { name = "Marteau", output = 5541, profession = "Forge", reagents = { { id = 2841, qty = 10 }, { id = 5500, qty = 1 } } },
+    [2] = { name = "Cuirasse", output = 2870, profession = "Forge", reagents = { { id = 2841, qty = bronzesCuirasse or 20 } } },
+    [3] = { name = "Fonte du bronze", output = 2841, made_min = 2, profession = "Minage", reagents = { { id = 2770, qty = 1 }, { id = 2771, qty = 1 } } },
+  }
+end
+socle({ hv = tiers({ [2770] = 10, [2771] = 10, [5500] = 500, [2841] = 100, [5541] = 99999, [2870] = 99999 }), scan = "hier",
+  recettes = recettesForge() })
 do
   local function lignes() return { { id = 5541, qty = 1 }, { id = 2870, qty = 1 } } end
   local pa = projetPour(BELN, 8000, lignes())
@@ -1180,8 +1187,8 @@ print("Handshake : choix de case propres à chaque projet OK")
 -- ne réduisent jamais la part de l'artisan (CONCEPTION.md). Avec un marteau dans mes sacs et le stock coché, ce que livre
 -- le minage = le bronze que la forge reçoit en apport.
 as(BOB)
-local sacsAvant, optionsAvant = commune.Conteneurs, ComposantsDB.options
-commune.Conteneurs = function() return { b = { items = { { id = 5541, count = 1 } } } } end
+local optionsAvant = ComposantsDB.options
+socle({ sacs = { [5541] = 1 } })
 ComposantsDB.options = { bags = true, unlearned = true }
 local ok, err = pcall(function()
   local p = C.NouveauProjet({ lines = { { id = 5541, qty = 2 }, { id = 2870, qty = 1 } } })
@@ -1192,7 +1199,8 @@ local ok, err = pcall(function()
   assert(livre.id == 2841 and recu[1].id == 2841 and livre.qty == recu[1].qty and livre.qty == 40,
     ("le minage livre %d bronzes, la forge en reçoit %d"):format(livre.qty, recu[1].qty))
 end)
-commune.Conteneurs, ComposantsDB.options = sacsAvant, optionsAvant
+ComposantsDB.options = optionsAvant
+socle({ sacs = false })
 assert(ok, err)
 print("Handshake : commandes sur l'arbre de la demande OK")
 
@@ -1245,15 +1253,13 @@ do
   assert(cmd().etat == "signé" and cmd().tip == 10000, "signée, au prix de la version signée")
   -- En clair (#7) : le texte part de la commande, avec ses lignes, ses apports et son offre ; envoyée, ce sont ceux de son
   -- contrat, même si la recette a changé depuis (la cuirasse prend maintenant 25 bronzes).
-  for id, nom in pairs({ [5541] = "Marteau", [2870] = "Cuirasse", [2841] = "Barre de bronze" }) do
-    AzerothCommuneItems.items[id] = { name = nom, link = link(id, nom) }
-  end
-  AzerothCommuneDB.recipes[2].reagents[1].qty = 25
+  for id, nom in pairs({ [5541] = "Marteau", [2870] = "Cuirasse", [2841] = "Barre de bronze" }) do nommer(id, nom) end
+  socle({ recettes = recettesForge(25) })
   popups = {}
   ns.whisper = function(msg) ns.onChat("CHAT_MSG_WHISPER", msg, BOBN) end
   ns.sendOrder(cmd())
   ns.whisper = realWhisper
-  AzerothCommuneDB.recipes[2].reagents[1].qty = 20
+  socle({ recettes = recettesForge() })
   local voulu, _, offre, apporte = ns.parseList(popups[1].data.text)
   table.sort(voulu, function(a, b) return a.id < b.id end)
   assert(#voulu == 2 and voulu[1].id == 2870 and voulu[1].qty == 1 and voulu[2].id == 5541 and voulu[2].qty == 1, "ses lignes")
@@ -1361,8 +1367,7 @@ as(BOB)
 do
   local E = ns.emplacement
   local TOUT = { unlearned = true }
-  local conteneurs = AzerothCommune.Conteneurs
-  AzerothCommune.Conteneurs = function() return {} end -- des sacs vides (les Besoins comptent toujours les sacs)
+  -- (des sacs vides : les Besoins comptent toujours les sacs ; socle() n'en a pas donné depuis le marteau)
   local function lignes(p)
     local t = {}
     for _, r in ipairs((cns.orderNeeds(cns.besoinsArbre(p, TOUT)))) do t[r.id] = r end
@@ -1420,7 +1425,6 @@ do
   assert(not ns.abandonner(p, i), "lâché : plus rien à abandonner")
   C.Supprimer(p.id)
   assert(HandshakeDB.contracts[k].status == "signe", "le projet supprimé : le contrat signé reste")
-  AzerothCommune.Conteneurs = conteneurs
 end
 print("Handshake : les contrats dans les Besoins (clos, apports à donner, Abandonner selon l'état) OK")
 
@@ -1430,7 +1434,8 @@ print("Handshake : les contrats dans les Besoins (clos, apports à donner, Aband
 -- L'écart est constaté, jamais expliqué (#18) : un libellé neutre, et l'écart de prix chiffré contre mon scan.
 as(BOB)
 C_CurrencyInfo = { GetCoinTextureString = function(c) return c .. "pc" end }
-AzerothCommuneMarket = { ["6942-Alliance"] = { scanned = "hier", items = { [2841] = { tiers = { { price = 100, qty = 999 } } } } } }
+local barres = { tiers = { { price = 100, qty = 999 } } }
+socle({ hv = { [2841] = barres }, scan = "hier" })
 do
   local p = C.NouveauProjet({ lines = { { id = 5541, qty = 1 }, { id = 2870, qty = 1 } } })
   C.Choix(p, 2841, "fabriquer")
@@ -1453,19 +1458,20 @@ do
   assert(not cmd(f).ecart and not cmd(m).ecart, "envoyées, projet inchangé : pas d'écart")
   -- Écart de prix (#18) : la caution du contrat contre MON estimation actuelle, celle de la fiche (P8). Le marché bouge,
   -- le pourcentage suit, sans que le projet change ; un composant sans prix connu : pas de pourcentage.
-  local barres = AzerothCommuneMarket["6942-Alliance"].items[2841]
   assert(cmd(f).ecartPrix == 0 and not cmd(f).alertePrix and not cmd(f).incomplet, "caution = mon estimation : 0 %")
   barres.tiers[1].price = 150
+  socle({ hv = { [2841] = barres } })
   assert(math.floor(cmd(f).ecartPrix + 0.5) == -33 and cmd(f).alertePrix, "le marché monte : caution trop basse pour moi, en rouge")
   assert(not cmd(f).ecart, "le prix n'est pas un écart de contenu")
   assert(ns.ctDescribe(cf, BOB):find(("caution |cffe64d4d%+.0f %%|r"):format(cmd(f).ecartPrix), 1, true), "le même chiffre que la fiche")
   barres.tiers[1].price = 105
+  socle({ hv = { [2841] = barres } })
   assert(math.floor(cmd(f).ecartPrix + 0.5) == -5 and not cmd(f).alertePrix, "sous le seuil de 10 % : pas d'alerte")
-  AzerothCommuneMarket["6942-Alliance"].items[2841] = nil
+  socle({ hv = {} })
   assert(cmd(f).incomplet and cmd(f).ecartPrix == nil, "sans prix connu : estimation incomplète, pas de pourcentage")
   assert(ns.ctDescribe(cf, BOB):find("1 composant(s) sans prix connu", 1, true), "la fiche le dit aussi")
-  AzerothCommuneMarket["6942-Alliance"].items[2841] = barres
   barres.tiers[1].price = 100
+  socle({ hv = { [2841] = barres } })
   assert(cmd(m).ecartPrix == nil and not cmd(m).incomplet, "rien d'apporté : pas de caution à estimer")
   -- Ma perle (apport) sous les cases de la forge : la part de la forge change, pas celle du minage.
   ns.projetApport(p, 5500, true)
@@ -1551,8 +1557,9 @@ print("Handshake : écart et nouvelle version d'une commande envoyée OK")
 -- Fiche du contrat : besoins gonflés signalés (n° 12), perte maximale de chaque côté (P8).
 C_CurrencyInfo = { GetCoinTextureString = function(c) return c .. "pc" end }
 UnitFactionGroup = function() return "Alliance" end
-AzerothCommuneMarket = { ["6942-Alliance"] = { scanned = "hier", items = { [3858] = { tiers = { { price = 200, qty = 999 } } } } } }
-AzerothCommuneDB.recipes = { [1] = { name = "Claymore", output = 7963, reagents = { { id = 3858, qty = 30 } } } }
+local minerai = { [3858] = { tiers = { { price = 200, qty = 999 } } } }
+local recettesClaymore = { [1] = { name = "Claymore", output = 7963, reagents = { { id = 3858, qty = 30 } } } }
+socle({ hv = minerai, scan = "hier", recettes = recettesClaymore })
 as(BOB)
 local fiche = ns.ctDescribe(signed, BOB)
 assert(fiche:find("36 demandés, la recette en consomme 30"), "minerai gonflé signalé")
@@ -1607,17 +1614,15 @@ do
   assert(a(ns.ctFiche(ct({ m = { { id = 3858, qty = 36, unit = 200 } } }), BOB), "36 demandés, la recette en consomme 30"), "besoins gonflés (n° 12)")
   assert(a(ns.ctFiche(ct({ m = { { id = 2770, qty = 1, unit = 10 }, { id = 3858, qty = 30, unit = 200 } } }), BOB), "n'entre pas dans les recettes"), "composant hors recette")
   assert(a(ns.ctFiche(ct({ o = { { id = 9999, qty = 1, unit = 9000 } } }), BOB), "recette inconnue"), "recette inconnue")
-  local recettes = AzerothCommuneDB.recipes
-  AzerothCommuneDB.recipes = { [1] = { output = 7963, reagents = { { id = 3859, qty = 10 } } }, [2] = { output = 3859, reagents = { { id = 3858, qty = 2 } } } }
+  socle({ recettes = { [1] = { output = 7963, reagents = { { id = 3859, qty = 10 } } }, [2] = { output = 3859, reagents = { { id = 3858, qty = 2 } } } } })
   assert(a(ns.ctFiche(ct({ m = { { id = 3858, qty = 20, unit = 200 }, { id = 3859, qty = 10, unit = 500 } } }), BOB), "ET son composant"), "composant et son ancêtre")
-  AzerothCommuneDB.recipes = recettes
+  socle({ recettes = recettesClaymore })
   assert(a(ns.ctFiche(ct({ unconfirmed = { {} } }), BOB), "1 échange(s) à vérifier"), "échange à vérifier (n° 37)")
   assert(a(ns.ctFiche(ct({ enClair = true }), BOB), "Parti en clair"), "parti en clair (#71)")
   assert(not f.estimation[2], "prix connus : pas d'alerte de prix")
-  local prix = AzerothCommuneMarket["6942-Alliance"].items[3858]
-  AzerothCommuneMarket["6942-Alliance"].items[3858] = nil
+  socle({ hv = {} })
   assert((ns.ctFiche(ct(), BOB).estimation[2] or ""):find("1 composant(s) sans prix connu", 1, true), "prix manquant, sous l'estimation")
-  AzerothCommuneMarket["6942-Alliance"].items[3858] = prix
+  socle({ hv = minerai })
   assert(f.estimation[1]:find("composants ~", 1, true) and f.estimation[1]:find("perte max", 1, true), "l'estimation en une ligne : " .. f.estimation[1])
   -- Deux colonnes, la mienne à gauche, les verbes de ma place.
   local e1, e2 = f.etapes[1], f.etapes[2]
@@ -1654,41 +1659,24 @@ as(BEL)
 assert(ns.me() == GBEL and ns.myName() == BELN, "moi : mon GUID ; mon nom : prénom et nom de famille")
 print("Handshake : noms à la Forever OK")
 
--- Relevés d'un Handshake d'avant purgés, catalogue des objets pas encore relevé (noms demandés au serveur) ; jamais rien de
--- relevé dans HandshakeDB. Relevés sauvegardés par un Handshake d'avant : purgés (ADR 0002), données propres gardées.
+-- Relevés d'un Handshake d'avant purgés ; jamais rien de relevé dans HandshakeDB. Relevés sauvegardés par un Handshake
+-- d'avant : purgés (ADR 0002), données propres gardées.
 HandshakeDB.recipes = { [1] = { name = "vieux relevé" } }
 HandshakeDB.chars = { ["Vieux-Perso"] = { recipes = { Forge = { known = { [1] = 1 } } }, bags = { [2770] = 3 } } }
 HandshakeDB.items, HandshakeDB.market = { [2770] = { name = "Minerai" } }, { ["6942-Alliance"] = { items = {} } }
 ns.purgerAnciensReleves()
 aucunReleve("purge")
 assert(HandshakeDB.contracts, "données propres gardées")
-AzerothCommuneDB.recipes, AzerothCommuneItems.items, AzerothCommuneMarket = {}, {}, {}
+socle({ recettes = false, objets = false, hv = false })
 assert(not ns.recipes()[5], "rien de relevé")
--- Minage relevé par le socle (fenêtre de métier) ; le catalogue des objets, lui, pas encore.
-AzerothCommuneDB.recipes = {
+-- Minage relevé par le socle (fenêtre de métier) : un objet se trouve par son nom (TrouverObjet du socle), ou par celui de sa
+-- recette. Les noms qui manquent au socle, il les demande lui-même au serveur (BaseDesRecettes, Objet).
+socle({ objets = { [2840] = { nom = "Barre de cuivre" } }, recettes = {
   [5] = { name = "Fonte du cuivre", profession = "Minage", output = 2840, reagents = { { id = 2770, qty = 1 } } },
-  [6] = { name = "Fonte du bronze", profession = "Minage", output = 2841, reagents = { { id = 2840, qty = 1 } } } }
--- Les noms des produits et composants des recettes relevées sont demandés au serveur ; arrivés, gardés en mémoire.
-local demandes = {}
-C_Item.RequestLoadItemDataByID = function(id) demandes[id] = true end
-ns.recipes()
-assert(demandes[2840] and demandes[2770] and demandes[2841], "noms des produits et composants demandés au serveur")
-C_Item.RequestLoadItemDataByID = nil
-C_Item.GetItemInfo = function(id) if id == 2840 then return "Barre de cuivre", "|Hitem:2840|h[Barre de cuivre]|h" end end
-ns.rememberItem(2840)
-C_Item.GetItemInfo = noop
-assert(ns.recipes()[5] and ns.findItem("barre de cuivre") == 2840 and ns.findItem("Fonte du cuivre") == 2840, "noms en mémoire")
-aucunReleve("noms demandés")
--- Base des recettes du socle (Handshake#36, AzerothCommune#48) : Handshake y souscrit et la lit par Lire. La réserve
--- Classic est celle du socle (privée : acns.recettesReserve), ajoutée pour les objets sans recette vue, jamais par-dessus
--- une recette vue du même objet.
-assert(AzerothCommuneDB.souscriptions["base des recettes"], "Handshake souscrit à la base des recettes")
-acns.recettesReserve = { [9001] = { 2840, 1, 1, "Minage", "Barre de cuivre (Classic)", { 2770, 2 }, 1 },
-  [9002] = { 4255, 1, 1, "Travail du cuir", "Armure verte en cuir", { 4234, 9 }, 175 },
-  [5] = { 2840, 1, 1, "Minage", "Fonte du cuivre", { 2770, 1 }, 25 } }
-local merged = ns.recipes()
-assert(merged[5] and not merged[9001], "barre de cuivre déjà vue : la recette Classic ne la double pas")
-assert(merged[9002] and merged[9002].output == 4255 and merged[9002].reagents[1].qty == 9, "armure verte en cuir : recette Classic")
+  [6] = { name = "Fonte du bronze", profession = "Minage", output = 2841, reagents = { { id = 2840, qty = 1 } } } } })
+assert(ns.recipes()[5] and ns.findItem("barre de cuivre") == 2840 and ns.findItem("Fonte du cuivre") == 2840, "un objet par son nom, ou celui de sa recette")
+assert(ns.itemLabel(2840) == "Barre de cuivre" and ns.itemLabel(2841) == "objet 2841", "son nom, à défaut « objet <id> »")
+aucunReleve("noms")
 -- Handshake ne livre plus de réserve et ne remet plus rien au socle (Handshake#36).
 local hstoc = io.open("Handshake/Handshake.toc"):read("*a")
 assert(not hstoc:find("RecettesReserve", 1, true), "plus de réserve dans la TOC de Handshake")
@@ -1710,11 +1698,7 @@ end
 for _, k in ipairs({ "nouveauProjet", "projetArbre", "projetDemande", "craftPlan", "crafters", "orderNeeds", "openCraftWindow", "demoOrder", "sendNeeds" }) do
   assert(ns[k] == nil, "ns." .. k .. " : parti dans Composants")
 end
--- (Les recettes connues sont de nouveau lues, pour les Demandes lues (#52) : ce que mes persos savent fabriquer.)
-for _, t in ipairs({ "inventaires", "métiers et compétences" }) do
-  assert(not io.open("Handshake/Donnees.lua"):read("*a"):find('"' .. t .. '"', 1, true), "Handshake ne souscrit plus à " .. t)
-end
-print("Handshake : purge, noms demandés, réserve des recettes OK")
+print("Handshake : purge, noms par le socle OK")
 
 
 -- Identité affichée : « Prénom Nom — GUID », plus de royaume (Handshake#29) ; le nom vient du serveur, codes échappés.
