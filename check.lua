@@ -45,6 +45,14 @@ local commune = AzerothCommune
 assert(ns.newWindow == commune.Fenetre and ns.money == commune.Argent and ns.moneyShort == commune.ArgentCourt
   and ns.moneySigned == commune.ArgentSigne, "fenêtres et montants : ceux du socle, plus de copie")
 assert(not io.open("Handshake/Donnees.lua"):read("*a"):find("CreateFrame(\"Frame\", name", 1, true), "plus de copie de la fenêtre")
+-- L'arbre de Composants se lit par ses faits nommés (Composants#57) : aucun fichier de Handshake ne descend dans ses cases
+-- ni dans le plan d'une ligne.
+for f in HSTOC:gmatch("([%w_]+)%.lua") do
+  local src = io.open("Handshake/" .. f .. ".lua"):read("*a")
+  for _, motif in ipairs({ "%.cases%f[^%w_]", "caseDe", "children", "%.roots%f[^%w_]", "%.parts%f[^%w_]", "%.how%f[^%w_]" }) do
+    assert(not src:find(motif), ("%s.lua lit l'intérieur de l'arbre de Composants (%s)"):format(f, motif))
+  end
+end
 local MOI = UnitGUID("player")
 -- Les données relevées du test, données au socle par son adapter. AC.remplir le remet à neuf à chaque appel : etat garde ce
 -- qui a été donné, socle(d) en change des champs (false : le retire) et redonne le tout. hv = les cours ({ [id] = { min, qty,
