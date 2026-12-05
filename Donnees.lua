@@ -12,35 +12,21 @@ local lib = AzerothCommune
 for _, t in ipairs({ "base des recettes", "marchands", "objets", "cours de l'HV", "recettes connues" }) do lib:Souscrire(t) end
 
 ---------------------------------------------------------------------------------------------------
--- Accès aux données (par la lib)
--- Recettes : la base des recettes du socle (AzerothCommune#48) : celles relevées dans les fenêtres de métier, puis sa
--- réserve extraite du client (marquée par provenance) pour les objets qu'aucune recette vue ne fabrique (les métiers que
--- tu n'as pas). Chaque recette porte, quand la réserve la connaît, la compétence pour l'apprendre (level), d'après la
--- règle du décalage (AzerothCommune#81).
-local nomsDemandes = {} -- recettes dont on a déjà demandé les noms d'objets
-function ns.recipes()
-  local recettes = lib:Lire("base des recettes") or {}
-  if not lib:Lire("objets") then -- catalogue des objets pas encore relevé : personne d'autre ne demande ces noms au serveur
-    for k, r in pairs(recettes) do
-      if not nomsDemandes[k] and not r.provenance then -- les recettes vues seulement, pas la réserve
-        nomsDemandes[k] = true
-        if r.output then ns.rememberItem(r.output) end
-        for _, rg in ipairs(r.reagents or {}) do ns.rememberItem(rg.id) end
-      end
-    end
-  end
-  return recettes
-end
--- Ce que mes persos savent fabriquer, d'après les recettes connues relevées par le socle : { [itemID] = true } (les objets
--- produits), { [sort] = true } (les clés de recette qui sont un ID de sort : un lien de recette s'y lit) et
+-- Accès aux données (par les questions du socle)
+-- Recettes : la base des recettes du socle (AzerothCommune#48), lecture seule : celles relevées dans les fenêtres de métier,
+-- puis sa réserve extraite du client pour les objets qu'aucune recette vue ne fabrique (les métiers que tu n'as pas). Chaque
+-- recette porte, quand la réserve la connaît, la compétence pour l'apprendre (level), d'après la règle du décalage
+-- (AzerothCommune#81). Les noms des objets des recettes vues, le socle les demande lui-même au serveur.
+function ns.recipes() return lib.BaseDesRecettes() or {} end
+-- Ce que mes persos savent fabriquer, d'après leurs métiers (Metiers du socle) : { [itemID] = true } (les objets produits
+-- par leurs recettes connues), { [sort] = true } (les clés de recette qui sont un ID de sort : un lien de recette s'y lit) et
 -- { [métier] = true } (les métiers qu'ils ont, nommés comme le socle les nomme : « Forge », « Travail du cuir »…).
 function ns.jeSaisFabriquer()
   local base, objets, sorts, mesMetiers = ns.recipes(), {}, {}, {}
-  local d = lib:Lire("recettes connues", "tous")
-  for _, metiers in pairs(d and d.persos or {}) do
-    for nom, m in pairs(metiers) do
-      if type(m) == "table" and type(m.known) == "table" then mesMetiers[nom] = true end
-      for k in pairs(type(m) == "table" and type(m.known) == "table" and m.known or {}) do
+  for _, p in ipairs(lib.Personnages()) do
+    for nom, m in pairs(lib.Metiers(p.guid) or {}) do
+      mesMetiers[nom] = true
+      for k in pairs(m.connues or {}) do
         local r = base[k]
         if r and r.output then objets[r.output] = true end
         if type(k) == "number" then sorts[k] = true end
