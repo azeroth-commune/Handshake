@@ -866,7 +866,7 @@ ns.projetApport(demande, 4234, true)
 local dres = ns.arbreDemande(demande, ns.projetApports(demande))
 local brought = ns.demandeApports(dres)
 assert(#brought == 1 and brought[1].id == 4234 and brought[1].qty == 4, "apport : le cuir, case entière")
-assert(dres.roots[1].how == "fabriquer" and dres.roots[1].cost == 30 * 200, "part de l'artisan : le minerai seulement")
+assert(dres.lignes[1].cout == 30 * 200 and dres.lignes[1].apports[4234] == 4, "part de l'artisan : le minerai seulement ; la ligne prend le cuir")
 -- L'artisan doit avoir un GUID donné par le serveur (Bob a ciblé Belegard plus haut) : un contrat porte deux GUID.
 local inconnu = projetPour(CARLN, 30000, { { id = 7963, qty = 1 } })
 local pas, pourquoi = ns.ctFromDemande(ns.projetCommande(inconnu), 3)
@@ -1170,9 +1170,9 @@ do
   assert(avantB == "5500:1:500 / 2870:1:5333,5541:1:3167", avantB)
   C.Choix(pa, 2841, "acheter")
   assert(termes(pa) ~= avantA, "témoin : le choix change les prix par objet du projet A")
-  assert(C.Arbre(pa, true).caseDe.I2841.made == 0, "projet A : le bronze acheté")
+  assert(not C.Arbre(pa, true).blocDe.Minage, "projet A : le bronze acheté")
   assert(termes(pb) == avantB, "projet B : caution et prix par objet inchangés")
-  assert(C.Arbre(pb, true).caseDe.I2841.made == 30, "projet B : le bronze toujours fondu")
+  assert(C.Arbre(pb, true).blocDe.Minage.livre[1].qty == 30, "projet B : le bronze toujours fondu")
   -- Commande du bloc de la forge (#6) : le bronze du minage en caution à côté de ma perle ; la part de l'artisan ne
   -- coûte plus rien, l'offre se partage par moitié.
   local i = ns.projetCommander(pb, C.Arbre(pb, true).blocDe.Forge)

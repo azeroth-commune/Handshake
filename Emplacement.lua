@@ -85,26 +85,17 @@ local function cle(p, id) return p.id .. ":" .. id end
 local panneau
 local sync
 
--- Les cases qui peuvent être apportées : sous un bloc, ce qui entre dans ses cases sans en être (d'un autre bloc : toujours
--- apporté, entre = true) ; tout le projet, toutes ses cases sauf ses lignes. Lu sur l'arbre de la demande (aucun stock).
+-- Les cases qui peuvent être apportées : sous un bloc, ses entrées (la quantité lien par lien ; d'un autre bloc : toujours
+-- apporté, entre = true) ; tout le projet, toutes ses cases sauf ses lignes (entrees). Lu sur l'arbre de la demande (aucun stock).
 local function candidats(p, v)
   local dem = ns.arbreDemande(p, ns.projetApports(p))
-  local out, vu = {}, {}
-  local function ajouter(n, entre)
-    if vu[n.id] then return end
-    vu[n.id] = true
-    out[#out + 1] = { id = n.id, qty = n.qty, entre = entre }
-  end
+  local out = {}
   if v.bloc then
     local bloc = dem.blocDe[v.bloc]
-    local dedans = {}
-    for _, n in ipairs(bloc and bloc.cases or {}) do dedans[n] = true end
-    for _, n in ipairs(bloc and bloc.cases or {}) do
-      for _, k in ipairs(n.children) do if not dedans[k] then ajouter(k, bloc.inputs[k.id]) end end
-    end
+    for _, e in ipairs(bloc and bloc.entre or {}) do out[#out + 1] = { id = e.id, qty = e.qty, entre = e.autreBloc } end
   else
     -- ponytail: toutes les cases dans un seul menu ; des sous-menus par étage le jour où un projet en a trop
-    for _, n in ipairs(dem.cases) do if n.kind ~= "target" then ajouter(n, false) end end
+    for _, e in ipairs(dem.entrees) do out[#out + 1] = { id = e.id, qty = e.qty, entre = false } end
   end
   return out
 end
@@ -332,9 +323,9 @@ local function bande(zone, p, bloc)
   if bloc then
     return poser(zone, b, "Commander", function()
       GameTooltip:AddLine(("Commander le bloc %s%s"):format(bloc.key, bloc.best and (" à " .. bloc.best) or ""))
-      for _, id in ipairs(bloc.deliver) do GameTooltip:AddLine(("%d× %s"):format(bloc.qty[id], ns.itemLabel(id)), 1, 1, 1) end
+      for _, l in ipairs(bloc.livre) do GameTooltip:AddLine(("%d× %s"):format(l.qty, ns.itemLabel(l.id)), 1, 1, 1) end
       local entre = {}
-      for id in pairs(bloc.inputs) do entre[#entre + 1] = ns.itemLabel(id) end
+      for _, e in ipairs(bloc.entre) do if e.autreBloc then entre[#entre + 1] = ns.itemLabel(e.id) end end
       if #entre > 0 then GameTooltip:AddLine("Tu apportes : " .. table.concat(entre, ", "), 0.3, 0.8, 0.85, true) end
       GameTooltip:AddLine("Clic : un contrat préparé ; l'artisan, l'offre et les apports se règlent, puis on l'envoie", 1, 0.82, 0, true)
     end, function() commander(p, bloc) end)
