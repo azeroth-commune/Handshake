@@ -39,21 +39,6 @@ end
 local nomsDeSession = {}
 function ns.items() return lib:Lire("objets") or nomsDeSession end
 
--- Cours de l'HV (scan du socle, sinon un fournisseur : Auctionator, TSM, AuctionDB), même forme qu'avant :
--- { items = { [id] = { min, qty, tiers, … } }, scanned (date du scan du socle), source (le fournisseur) }, ou nil et
--- la raison du socle.
-function ns.market()
-  local d, lot = lib:Lire("cours de l'HV")
-  if not d then return nil, lot end
-  local h = d.hv and d.hv[lib.MaisonHV()] -- sondée par la lib
-  -- ponytail: une ligne lue au plus une fois par calcul (un calcul = un ns.market())
-  local items = setmetatable({}, { __index = function(t, id)
-    local l = d.objet(id) or false
-    rawset(t, id, l)
-    return l
-  end })
-  return { items = items, scanned = h and h.scanned, source = lot and lot.fournisseur }
-end
 -- Le nom complet « Prénom Nom » d'un destinataire (un « -Royaume » retiré, lib.Destinataire), nil s'il n'y a qu'un
 -- prénom : le serveur refuse un chuchotement au prénom seul (LibCommune#35). Aucun nom de famille n'est deviné.
 function ns.nomComplet(nom)

@@ -107,24 +107,24 @@ function ns.ctTotal(list)
 end
 
 -- P8 (SECURITE.md, n° 13) : TON estimation des termes du contrat c, d'après ton dernier scan de l'HV, vue depuis ta place
--- (me). La fiche du contrat (ns.ctDescribe) et la page du projet lisent ces nombres, rien n'est estimé ailleurs.
---   scanned : date du scan (nil = jamais) ; composants : ce que coûteraient les apports, hors ceux sans prix connu ;
+-- (me). La fiche du contrat (ns.ctDescribe) et la page du projet lisent ces nombres, rien n'est estimé ailleurs. Les prix
+-- d'achat sont ceux du socle (AzerothCommune.PrixAchat : marchand ou HV, gardés par lui le temps d'une image).
+--   scanned : date du scan du socle, à défaut le fournisseur des prix de l'HV (EtatHV ; nil = jamais) ; composants : ce que coûteraient les apports, hors ceux sans prix connu ;
 --   manquants : combien n'ont pas de prix (estimation incomplète) ; ecart : caution − composants, en % des composants ;
 --   alerte : au-delà de 10 % dans le sens où je perds (client : caution trop basse ; artisan : trop haute) ; perte : ce
 --   que je perds au plus si l'autre disparaît après l'étape 1 ; valeur : ce que valent les objets livrés (hors sans prix).
-local function estimate(list, items, vendors)
+local function estimate(list)
   local total, missing = 0, 0
   for _, l in ipairs(list) do
-    local cost = lib:PrixAchat(l.id, l.qty, items, vendors)
+    local cost = lib.PrixAchat(l.id, l.qty)
     if cost then total = total + cost else missing = missing + 1 end
   end
   return total, missing
 end
 function ns.ctEstimation(c, me)
-  local m = ns.market()
-  local items, artisan, caution, vendors = m and m.items, me == c.artisan, ns.ctTotal(c.m), lib:PrixMarchands()
-  local e = { scanned = m and (m.scanned or m.source), valeur = (estimate(c.o, items, vendors)) }
-  e.composants, e.manquants = estimate(c.m, items, vendors)
+  local hv, artisan, caution = lib.EtatHV(), me == c.artisan, ns.ctTotal(c.m)
+  local e = { scanned = hv.scan or hv.fournisseur, valeur = (estimate(c.o)) }
+  e.composants, e.manquants = estimate(c.m)
   e.ecart = e.composants > 0 and (caution - e.composants) / e.composants * 100 or 0
   e.alerte = artisan and e.ecart > 10 or not artisan and e.ecart < -10
   e.perte = math.max(0, artisan and caution - e.composants or e.composants - caution)
@@ -506,18 +506,13 @@ end
 --       les deux au prorata du prix d'achat de chaque ligne ; à parts égales dès qu'une ligne n'a pas de prix connu
 --       (sinon elle vaudrait 0 pc par objet au contrat).
 -- Le prix d'achat d'une ligne (qty objets), nil s'il n'est pas connu (ni marchand ni HV) ; la liste l'affiche.
-function ns.prixAchatLigne(id, qty)
-  local market = ns.market()
-  return lib:PrixAchat(id, qty, market and market.items, lib:PrixMarchands())
-end
+function ns.prixAchatLigne(id, qty) return lib.PrixAchat(id, qty) end
 
 local function demandeTerms(order, keep)
   local res = not order.apporte and ns.arbreDemande(order, order.apports) or nil
-  local market = ns.market()
-  local items, vendors = market and market.items, lib:PrixMarchands()
   local m, unit = {}, {}
   for _, a in ipairs(ns.commandeApports(order, res)) do
-    local cost = lib:PrixAchat(a.id, a.qty, items, vendors)
+    local cost = lib.PrixAchat(a.id, a.qty)
     unit[a.id] = keep and keep[a.id] or cost and math.floor(cost / a.qty + 0.5) or 0
     m[#m + 1] = { id = a.id, qty = a.qty, unit = unit[a.id] }
   end
@@ -534,7 +529,7 @@ local function demandeTerms(order, keep)
     local caution, w = ns.ctTotal(m), {}
     local inconnu = false
     for i, l in ipairs(order.lines) do
-      w[i] = lib:PrixAchat(l.id, l.qty, items, vendors)
+      w[i] = lib.PrixAchat(l.id, l.qty)
       if not w[i] then w[i], inconnu = 0, true end
       totalCost = totalCost + w[i]
     end
