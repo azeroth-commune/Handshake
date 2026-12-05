@@ -517,15 +517,13 @@ local function demandeTerms(order, keep)
     unit[a.id] = keep and keep[a.id] or cost and math.floor(cost / a.qty + 0.5) or 0
     m[#m + 1] = { id = a.id, qty = a.qty, unit = unit[a.id] }
   end
-  local function apportValue(node)
-    if node.how == "apport" then return node.qty * (unit[node.id] or 0) end
-    local v = 0
-    for _, p in ipairs(node.parts or {}) do v = v + apportValue(p) end
-    return v
-  end
   local shares, totalCost, byId = {}, 0, {}
-  if res then
-    for i, r in ipairs(res.roots) do shares[i] = { a = apportValue(r), c = r.cost or 0 }; totalCost = totalCost + shares[i].c end
+  if res then -- chaque ligne : son coût et ce qu'elle prend des apports (les faits de l'arbre)
+    for i, l in ipairs(res.lignes) do
+      local a = 0
+      for id, q in pairs(l.apports) do a = a + q * (unit[id] or 0) end
+      shares[i], totalCost = { a = a, c = l.cout }, totalCost + l.cout
+    end
   else
     local caution, w = ns.ctTotal(m), {}
     local inconnu = false

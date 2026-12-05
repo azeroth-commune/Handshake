@@ -45,6 +45,14 @@ local commune = AzerothCommune
 assert(ns.newWindow == commune.Fenetre and ns.money == commune.Argent and ns.moneyShort == commune.ArgentCourt
   and ns.moneySigned == commune.ArgentSigne, "fenêtres et montants : ceux du socle, plus de copie")
 assert(not io.open("Handshake/Donnees.lua"):read("*a"):find("CreateFrame(\"Frame\", name", 1, true), "plus de copie de la fenêtre")
+-- L'arbre de Composants se lit par ses faits nommés (Composants#57) : aucun fichier de Handshake ne descend dans ses cases
+-- ni dans le plan d'une ligne.
+for f in HSTOC:gmatch("([%w_]+)%.lua") do
+  local src = io.open("Handshake/" .. f .. ".lua"):read("*a")
+  for _, motif in ipairs({ "%.cases%f[^%w_]", "caseDe", "children", "%.roots%f[^%w_]", "%.parts%f[^%w_]", "%.how%f[^%w_]" }) do
+    assert(not src:find(motif), ("%s.lua lit l'intérieur de l'arbre de Composants (%s)"):format(f, motif))
+  end
+end
 local MOI = UnitGUID("player")
 -- Les données relevées du test, données au socle par son adapter. AC.remplir le remet à neuf à chaque appel : etat garde ce
 -- qui a été donné, socle(d) en change des champs (false : le retire) et redonne le tout. hv = les cours ({ [id] = { min, qty,
@@ -866,7 +874,7 @@ ns.projetApport(demande, 4234, true)
 local dres = ns.arbreDemande(demande, ns.projetApports(demande))
 local brought = ns.demandeApports(dres)
 assert(#brought == 1 and brought[1].id == 4234 and brought[1].qty == 4, "apport : le cuir, case entière")
-assert(dres.roots[1].how == "fabriquer" and dres.roots[1].cost == 30 * 200, "part de l'artisan : le minerai seulement")
+assert(dres.lignes[1].cout == 30 * 200 and dres.lignes[1].apports[4234] == 4, "part de l'artisan : le minerai seulement ; la ligne prend le cuir")
 -- L'artisan doit avoir un GUID donné par le serveur (Bob a ciblé Belegard plus haut) : un contrat porte deux GUID.
 local inconnu = projetPour(CARLN, 30000, { { id = 7963, qty = 1 } })
 local pas, pourquoi = ns.ctFromDemande(ns.projetCommande(inconnu), 3)
@@ -1170,9 +1178,9 @@ do
   assert(avantB == "5500:1:500 / 2870:1:5333,5541:1:3167", avantB)
   C.Choix(pa, 2841, "acheter")
   assert(termes(pa) ~= avantA, "témoin : le choix change les prix par objet du projet A")
-  assert(C.Arbre(pa, true).caseDe.I2841.made == 0, "projet A : le bronze acheté")
+  assert(not C.Arbre(pa, true).blocDe.Minage, "projet A : le bronze acheté")
   assert(termes(pb) == avantB, "projet B : caution et prix par objet inchangés")
-  assert(C.Arbre(pb, true).caseDe.I2841.made == 30, "projet B : le bronze toujours fondu")
+  assert(C.Arbre(pb, true).blocDe.Minage.livre[1].qty == 30, "projet B : le bronze toujours fondu")
   -- Commande du bloc de la forge (#6) : le bronze du minage en caution à côté de ma perle ; la part de l'artisan ne
   -- coûte plus rien, l'offre se partage par moitié.
   local i = ns.projetCommander(pb, C.Arbre(pb, true).blocDe.Forge)

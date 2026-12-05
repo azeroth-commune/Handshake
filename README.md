@@ -36,7 +36,7 @@ conception : `CONCEPTION.md` ; modèle de menace : `SECURITE.md` ; pour le joueu
   la signature (champ
   `lancer` de l'emplacement : « Lancer (contrat à signer) ») ; elle est Finie quand son contrat est clos (champ `fini`),
   et son propre contrat ne compte pas dans `clos` (ses sous-traitances seules).
-  Handshake lit l'arbre par `Composants.Arbre` et suit le signal `Composants.QuandChange` : supprimer un projet efface
+  Handshake lit l'arbre par ses faits nommés (`Composants.Arbre` : blocs, entrées, apports, lignes) et suit le signal `Composants.QuandChange` : supprimer un projet efface
   ses contrats préparés (et leurs brouillons dans Contrats), jamais un contrat parti ; à l'entrée en jeu, ceux d'un
   projet qui n'existe plus sont oubliés.
 - **Avec Trade Board** (Kurki ; `## OptionalDeps: TradeBoard`), quand son API hôte a la version attendue

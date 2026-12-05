@@ -206,7 +206,7 @@ function ns.abandonner(p, i)
 end
 
 -- Les apports qui vivent encore (rangés, puis rendus) : ceux d'un contrat vivant (ns.contratDuBloc : ni refusé, ni retiré,
--- ni échu, ni lâché). Le projet entier commandé, ou la Réponse : tous ; un bloc : les cases qui entrent dans ses cases (lues sur l'arbre de la demande). Un bloc rendu
+-- ni échu, ni lâché). Le projet entier commandé, ou la Réponse : tous ; un bloc : ce qui entre dans le bloc (ses entrées, lues sur l'arbre de la demande). Un bloc rendu
 -- (abandonné, refusé, retiré, échu) n'a plus d'apports : ils quittent le rangement, ses cases reviennent dans l'arbre et
 -- les Besoins. Appelé à chaque dessin (le fournisseur de l'emplacement, Emplacement.lua) : un refus reçu entre-temps y
 -- est vu.
@@ -219,11 +219,7 @@ function ns.elaguerApports(p)
     if c.bloc and ns.contratDuBloc(p, c.bloc) then
       dem = dem or ns.arbreDemande(p, r.apports)
       local bloc = dem.blocDe[c.bloc]
-      local dedans = {}
-      for _, n in ipairs(bloc and bloc.cases or {}) do dedans[n] = true end
-      for _, n in ipairs(bloc and bloc.cases or {}) do
-        for _, k in ipairs(n.children) do if not dedans[k] and r.apports[k.id] then garder[k.id] = true end end
-      end
+      for _, e in ipairs(bloc and bloc.entre or {}) do if r.apports[e.id] then garder[e.id] = true end end
     end
   end
   r.apports = next(garder) and garder or nil
@@ -231,8 +227,8 @@ function ns.elaguerApports(p)
 end
 
 -- La part du projet que vise la commande c, telle que le projet la fait maintenant : ses lignes et ses apports, rangés dans
--- v. Une commande de bloc livre ce que le bloc produit ; ses apports = ce qui entre dans le bloc (les livraisons des autres
--- blocs) et mes apports sous ses cases. Tout se lit sur l'arbre de la demande (dem = ns.arbreDemande, aucun stock
+-- v. Une commande de bloc livre ce que le bloc produit ; ses apports = ce qui entre dans le bloc et qu'un autre bloc livre,
+-- et mes apports parmi ses entrées. Tout se lit sur l'arbre de la demande (dem = ns.arbreDemande, aucun stock
 -- déduit) : ce qu'un bloc livre = ce que le suivant reçoit, quel que soit le stock affiché dans la fenêtre. Si le bloc a
 -- disparu (tout acheté…), elle reste, vide.
 -- Les lignes du projet telles qu'elles s'échangent : une fabrication { recette, fois } (Composants) devient l'objet produit
@@ -259,12 +255,11 @@ local function part(p, c, dem, v)
     return v
   end
   v.lines, v.apports = {}, {}
-  local bloc = dem().blocDe[c.bloc]
-  for _, id in ipairs(bloc and bloc.deliver or {}) do v.lines[#v.lines + 1] = { id = id, qty = bloc.qty[id] } end
-  for id in pairs(bloc and bloc.inputs or {}) do v.apports[id] = true end
-  for _, n in ipairs(bloc and bloc.cases or {}) do
-    for _, k in ipairs(n.children) do if k.apport > 0 then v.apports[k.id] = true end end
-  end
+  local d, mes = dem(), {}
+  local bloc = d.blocDe[c.bloc]
+  for _, a in ipairs(d.apports) do mes[a.id] = true end -- les cases apportées de cet arbre (apport > 0)
+  for _, l in ipairs(bloc and bloc.livre or {}) do v.lines[#v.lines + 1] = { id = l.id, qty = l.qty } end
+  for _, e in ipairs(bloc and bloc.entre or {}) do if e.autreBloc or mes[e.id] then v.apports[e.id] = true end end
   return v
 end
 
@@ -388,15 +383,8 @@ function ns.projetCommandes(p)
 end
 
 ---------------------------------------------------------------------------------------------------
--- Les apports d'une demande, avec leur quantité (case entière) : { { id, qty }, … } triés par ID.
-function ns.demandeApports(res)
-  local out = {}
-  for _, n in ipairs(res.cases) do
-    if (n.apport or 0) > 0 then out[#out + 1] = { id = n.id, qty = n.apport } end
-  end
-  table.sort(out, function(a, b) return a.id < b.id end)
-  return out
-end
+-- Les apports d'une demande, avec leur quantité (case entière) : { { id, qty }, … } triés par ID (les faits de l'arbre).
+function ns.demandeApports(res) return res.apports end
 
 -- Ce que la commande apporte, objets × quantités triés par ID : la liste d'une commande à la main (order.apporte, un
 -- même objet cumulé), sinon les cases apportées de l'arbre de la commande de projet (res, calculé au besoin).
