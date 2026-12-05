@@ -141,17 +141,23 @@ test("Trade Board d'une autre version, ou absent : l'annonce de Handshake, sans 
     HandshakeDB.main = nil
 end)
 
--- Annonces lues (#52) : de fausses lignes du Commerce ; mon perso sait fabriquer un objet de la base des recettes.
-test("Annonces lues : WTB d'un objet que je sais faire, listé et nettoyé ; WTS et piège écartés ; Répondre chuchote", function()
-    local moi = AzerothCommuneDB.chars[UnitGUID("player")]
-    assertNotNil(moi, "mon perso dans la base du socle")
-    local cle, objet
-    for k, r in pairs(AzerothCommune:Lire("base des recettes") or {}) do
-        if type(k) == "number" and r.output then cle, objet = k, r.output break end
+-- Annonces lues (#52) : de fausses lignes du Commerce ; mon perso sait fabriquer un objet de la base des recettes. Ce qu'il
+-- sait fabriquer est donné au socle par son adapter (en forme de la réponse de Metiers) ; chaque test repart du socle d'origine.
+local AC = AzerothCommuneTest
+-- Une recette de la base du socle (sa réserve), apprise par mon perso en Forge : sa clé et l'objet qu'elle fabrique.
+local function recetteSue()
+    AC.remplir({})
+    for k, r in pairs(AzerothCommune.BaseDesRecettes() or {}) do
+        if type(k) == "number" and r.output then
+            AC.remplir({ metiers = { [UnitGUID("player")] = { Forge = { rang = 300, connues = { [k] = true } } } } })
+            return k, r.output
+        end
     end
+end
+test("Annonces lues : WTB d'un objet que je sais faire, listé et nettoyé ; WTS et piège écartés ; Répondre chuchote", function()
+    local cle, objet = recetteSue()
     assertNotNil(cle, "une recette dans la base (RecettesReserve.lua du socle présent ?)")
-    local avant, chuchotes = moi.recipes, {}
-    moi.recipes = { Forge = { rank = 300, known = { [cle] = "easy" } } }
+    local chuchotes = {}
     local S, CS = SendChatMessage, C_ChatInfo.SendChatMessage
     local function envoi(msg, kind, _, cible) chuchotes[#chuchotes + 1] = { msg = msg, kind = kind, cible = cible } end
     SendChatMessage, C_ChatInfo.SendChatMessage = envoi, envoi
@@ -189,16 +195,15 @@ test("Annonces lues : WTB d'un objet que je sais faire, listé et nettoyé ; WTS
         HandshakeDemandesFrame.Tabs[1]:Click()
         assertTrue(HandshakeMainFrame:IsShown() and not HandshakeDemandesFrame:IsShown(), "les onglets relient les deux fenêtres")
     end)
-    moi.recipes, SendChatMessage, C_ChatInfo.SendChatMessage = avant, S, CS
+    SendChatMessage, C_ChatInfo.SendChatMessage = S, CS
     if HandshakeMainFrame then HandshakeMainFrame:Hide() end
     if HandshakeDemandesFrame then HandshakeDemandesFrame:Hide() end
     if not ok then error(err, 0) end
 end)
 
 test("Annonces lues par métier : « LF BS » listée pour la Forge, sans icône ; /handshake essai lue", function()
-    local moi = AzerothCommuneDB.chars[UnitGUID("player")]
-    local avant, P, dits = moi.recipes, print, {}
-    moi.recipes = { Forge = { rank = 300, known = {} } }
+    AC.remplir({ metiers = { [UnitGUID("player")] = { Forge = { rang = 300, connues = {} } } } })
+    local P, dits = print, {}
     print = function(s) dits[#dits + 1] = s end
     local ok, err = pcall(function()
         FireEvent("CHAT_MSG_CHANNEL", "LF BS pls", "Jo Enclume", "", "2. Commerce - Ville", "Jo Enclume", "", 0, 2, "Commerce - Ville", 0, 1, "Player-1-00000E0E")
@@ -219,19 +224,14 @@ test("Annonces lues par métier : « LF BS » listée pour la Forge, sans icône
         SlashCmdList.HANDSHAKE("essai lue cherche un forgeron")
         assertTrue(dits[#dits]:find("Essai", 1, true) ~= nil, dits[#dits])
     end)
-    moi.recipes, print = avant, P
+    print = P
     if HandshakeDemandesFrame then HandshakeDemandesFrame:Hide() end
     if not ok then error(err, 0) end
 end)
 
 test("Annonces lues : une ligne du Commerce déjà dans le chat (arrivée avant) est lue à l'ouverture de la fenêtre", function()
-    local moi = AzerothCommuneDB.chars[UnitGUID("player")]
-    local cle, objet
-    for k, r in pairs(AzerothCommune:Lire("base des recettes") or {}) do
-        if type(k) == "number" and r.output then cle, objet = k, r.output break end
-    end
-    local avant, cl, zl, censure = moi.recipes, ChatFrame1.channelList, ChatFrame1.zoneChannelList, C_ChatInfo.IsChatLineCensored
-    moi.recipes = { Forge = { rank = 300, known = { [cle] = "easy" } } }
+    local cle, objet = recetteSue()
+    local cl, zl, censure = ChatFrame1.channelList, ChatFrame1.zoneChannelList, C_ChatInfo.IsChatLineCensored
     local ok, err = pcall(function()
         -- ChatFrame1 abonné au Commerce ; la ligne passe par le vrai gestionnaire du chat de Blizzard, mais pas par Handshake
         -- (comme une ligne arrivée avant son chargement). Le simulateur n'a pas IsChatLineCensored : bouchon.
@@ -266,7 +266,7 @@ test("Annonces lues : une ligne du Commerce déjà dans le chat (arrivée avant)
         assertNotNil(g, "gardée dans HandshakeDB")
         assertTrue(not g.texte:find("|T", 1, true), g.texte)
     end)
-    moi.recipes, ChatFrame1.channelList, ChatFrame1.zoneChannelList, C_ChatInfo.IsChatLineCensored = avant, cl, zl, censure
+    ChatFrame1.channelList, ChatFrame1.zoneChannelList, C_ChatInfo.IsChatLineCensored = cl, zl, censure
     if HandshakeDemandesFrame then HandshakeDemandesFrame:Hide() end
     if not ok then error(err, 0) end
 end)

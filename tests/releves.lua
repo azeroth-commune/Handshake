@@ -1,20 +1,12 @@
--- Handshake#1 (ADR 0001 de l'atelier) : Handshake ne sauvegarde aucune donnée relevée ; il souscrit à ses types de
--- données et les lit par le socle Azeroth Commune.
-test("Handshake souscrit à ses types de données", function()
-    for _, t in ipairs({ "base des recettes", "marchands", "objets", "cours de l'HV", "recettes connues" }) do
-        -- tenue par la base du socle (AzerothCommune#41), datée de ce chargement : faite au chargement de Handshake, après
-        -- celui du socle (pas une date restée dans des SavedVariables)
-        assertType("number", AzerothCommuneDB.souscriptions[t])
-        assertTrue(time() - AzerothCommuneDB.souscriptions[t] < 600, t)
-    end
-end)
+-- Handshake#1 (ADR 0001 de l'atelier) : Handshake ne sauvegarde aucune donnée relevée ; il les lit par les questions du socle
+-- Azeroth Commune (ADR 0005 de l'atelier), qui y souscrivent d'elles-mêmes.
 
 -- Handshake#36 : plus de réserve livrée avec Handshake ni de remise au socle ; ses recettes sont la base des recettes du
 -- socle (recettes vues, puis sa réserve Classic pour les objets qu'aucune recette vue ne fabrique).
 test("recettes lues dans la base des recettes du socle, plus de réserve dans Handshake", function()
     assertNil(HandshakeClassicRecipes)
     assertNil(AzerothCommune.RemettreRecettes)
-    local base = AzerothCommune:Lire("base des recettes")
+    local base = AzerothCommune.BaseDesRecettes()
     assertNotNil(base, "base des recettes vide (RecettesReserve.lua du socle présent ?)")
     local _, r = next(base)
     assertType("number", r.output)
