@@ -10,6 +10,7 @@
 -- Un message est limité à 255 caractères (un lien en prend ~80) : la liste part en plusieurs messages (i/n),
 -- recollés à l'arrivée.
 local _, ns = ...
+local lib = AzerothCommune
 
 local MAX_MSG = 255
 
@@ -625,25 +626,25 @@ function ns.openImport()
   if not importFrame then
     local f = ns.newWindow("HandshakeImport", "Importer une liste", 520, 150)
     f:SetFrameStrata("DIALOG")
-    local text = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    local text = lib.Champ(f)
     text:SetHeight(22)
-    text:SetPoint("TOPLEFT", 22, -44)
+    text:SetPoint("TOPLEFT", 22, -46)
     text:SetPoint("RIGHT", -18, 0) -- s'élargit avec la fenêtre
     text:SetAutoFocus(false)
     text:SetMaxLetters(0)
-    local who = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    local who = lib.Champ(f)
     who:SetSize(160, 22)
     who:SetPoint("TOPLEFT", 90, -78)
     who:SetAutoFocus(false)
-    local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local label = lib.Texte(f, "CarnetPetit")
     label:SetPoint("RIGHT", who, "LEFT", -10, 0)
     label:SetText("De la part de")
-    local ok = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    local ok = lib.Bouton(f)
     ok:SetSize(100, 22)
     ok:SetPoint("BOTTOMRIGHT", -26, 12) -- à gauche de la poignée
     ok:SetText("Importer")
     ok:SetScript("OnClick", function() f:Hide(); ns.importText(text:GetText(), who:GetText()) end)
-    local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local hint = lib.Texte(f, "CarnetMentionPetite")
     hint:SetPoint("BOTTOMLEFT", 14, 16)
     hint:SetText("Le dernier message reçu avec des objets ; Maj+clic sur un objet pour en ajouter.")
     if ChatEdit_InsertLink then

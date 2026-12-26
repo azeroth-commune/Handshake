@@ -3,6 +3,7 @@
 -- Publier : « Annoncer » une commande pas encore partie, un clic = un message dans le canal Commerce, au format que lisent
 -- Trade Board, Crafting Order et les autres lecteurs du chat : « WTB [lien] xN, [lien] xM », puis l'offre (« · offre 5 po »).
 local _, ns = ...
+local lib = AzerothCommune
 
 ns.ANNONCE_DELAI = 300 -- secondes avant de pouvoir répéter la même annonce
 local ECHO = 5          -- secondes pour que l'annonce revienne du canal
@@ -381,24 +382,15 @@ end)
 local ONGLETS = { { "Commande", "HandshakeMainFrame", function() ns.openCommandeMain() end },
   { "Annonces lues", "HandshakeDemandesFrame", function() ns.openDemandes() end } }
 function ns.onglets(frame, n)
-  frame.Tabs = {}
-  for i, o in ipairs(ONGLETS) do
-    local t = CreateFrame("Button", nil, frame, "PanelTabButtonTemplate")
-    t:SetID(i)
-    t:SetText(o[1])
-    t:SetScript("OnClick", function()
-      if i == n then return end
-      local x, y = frame:GetLeft(), frame:GetTop()
-      o[3]()
-      local autre = _G[o[2]]
-      autre:ClearAllPoints()
-      autre:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
-      frame:Hide()
-    end)
-    frame.Tabs[i] = t
-  end
-  frame.Tabs[1]:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 10, 2)
-  PanelTemplates_SetNumTabs(frame, #ONGLETS)
+  lib.Onglets(frame, { ONGLETS[1][1], ONGLETS[2][1] }, function(i)
+    if i == n then return end
+    local x, y = frame:GetLeft(), frame:GetTop()
+    ONGLETS[i][3]()
+    local autre = _G[ONGLETS[i][2]]
+    autre:ClearAllPoints()
+    autre:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+    frame:Hide()
+  end)
   PanelTemplates_SetTab(frame, n)
 end
 
@@ -408,7 +400,7 @@ local W, ROW, ROWS = 420, 38, 5 -- taille de départ et minimum : quelques annon
 local fenetre
 local function construire()
   fenetre = ns.newWindow("HandshakeDemandesFrame", "Annonces lues", W, 64 + ROWS * ROW)
-  fenetre.vide = fenetre:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  fenetre.vide = lib.Texte(fenetre, "CarnetMentionPetite")
   fenetre.vide:SetPoint("TOPLEFT", 16, -48)
   fenetre.vide:SetPoint("RIGHT", -16, 0)
   fenetre.vide:SetJustifyH("LEFT")
@@ -429,7 +421,7 @@ local function ligne(i)
   r.objet = CreateFrame("Button", nil, r)
   r.objet:SetSize(28, 28)
   r.objet:SetPoint("LEFT", 0, 0)
-  r.objet.icon = r.objet:CreateTexture(nil, "ARTWORK")
+  r.objet.icon = lib.Icone(r.objet, 28)
   r.objet.icon:SetAllPoints()
   r.objet:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -437,16 +429,16 @@ local function ligne(i)
     GameTooltip:Show()
   end)
   r.objet:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  r.qui = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  r.qui = lib.Texte(r, "CarnetEtiquette")
   r.qui:SetPoint("TOPLEFT", 36, -3)
   r.qui:SetPoint("RIGHT", -110, 0)
   r.qui:SetJustifyH("LEFT")
-  r.texte = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  r.texte = lib.Texte(r, "CarnetPetit")
   r.texte:SetPoint("TOPLEFT", r.qui, "BOTTOMLEFT", 0, -3)
   r.texte:SetPoint("RIGHT", -110, 0)
   r.texte:SetJustifyH("LEFT")
   r.texte:SetWordWrap(false)
-  r.repondre = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
+  r.repondre = lib.Bouton(r)
   r.repondre:SetSize(96, 22)
   r.repondre:SetPoint("RIGHT", 0, 0)
   r.repondre:SetScript("OnClick", function() ns.repondreDemande(r.d); ns.refreshDemandes() end)

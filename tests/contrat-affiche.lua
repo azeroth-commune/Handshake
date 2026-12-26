@@ -169,7 +169,7 @@ test("Contrats, la colonne : nom, icône du premier objet livré, état en coule
         assertEquals("Aline Affichee", b.nom:GetText(), "le nom seul : la version passe sur la fiche")
         assertEquals(C_Item.GetItemIconByID(2841), b.icone:GetTexture(), "l'icône du premier objet livré")
         assertEquals("brouillon", texte(b.etat))
-        assertTrue(b.etat:GetText():find("^|c") ~= nil, "l'état en couleur")
+        assertEquals("taupe", b.etat.teinte, "l'état en couleur")
         b:GetScript("OnEnter")(b)
         local bulle = {}
         for i = 1, GameTooltip:NumLines() do bulle[#bulle + 1] = _G["GameTooltipTextLeft" .. i]:GetText() end
@@ -198,7 +198,7 @@ test("Contrats, la colonne : à signer, préparé, en attente, signé, le dernie
         assertTrue(fanny:GetAlpha() < 1 and entreeDe(f, "Emma Close"):GetAlpha() == 1, "les archivés plus pâles")
         fanny:Click()
         assertTrue(f.titre:GetText():find("Fanny Refus", 1, true) == 1, "un archivé s'affiche et se relit")
-        assertTrue(fanny.fond:IsShown(), "surligné")
+        assertTrue(fanny.choisie, "choisi")
         f.archives:Click() -- replié de nouveau (le repli tient pour la session)
         assertEquals(5, #colonne(f), "replié d'un clic")
     end)

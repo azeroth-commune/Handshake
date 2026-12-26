@@ -5,6 +5,7 @@
 -- en lecture seule, apports et prix modifiables, contre-proposition (ns.ctReplyFromOrder).
 -- Ctrl+clic droit n'est jamais pris ici : il appartient à Composants.
 local _, ns = ...
+local lib = AzerothCommune
 
 ---------------------------------------------------------------------------------------------------
 -- La commande : HandshakeDB.main = { lines = { { id, qty } }, apporte = { { id, qty } }, player (l'artisan), tip (l'offre,
@@ -95,16 +96,16 @@ local function say(err) if err then print("|cffe64d4dCommandes :|r " .. err .. "
 local refresh
 
 local function build()
-  frame = ns.newWindow("HandshakeMainFrame", "Commande à la main", W, 150 + ROWS * ROW + 70)
+  frame = ns.newWindow("HandshakeMainFrame", "Commande à la main", W, 168 + ROWS * ROW + 74)
   local function button(parent, text, w, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    local b = lib.Bouton(parent)
     b:SetSize(w, 22)
     b:SetText(text)
     b:SetScript("OnClick", onClick)
     return b
   end
   local function input(w, numeric)
-    local e = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+    local e = lib.Champ(frame)
     e:SetSize(w, 22)
     e:SetAutoFocus(false)
     e:SetNumeric(numeric or false)
@@ -112,19 +113,19 @@ local function build()
     return e
   end
   local function text(font, ...)
-    local t = frame:CreateFontString(nil, "OVERLAY", font)
+    local t = lib.Texte(frame, font)
     t:SetPoint(...)
     return t
   end
 
   -- L'artisan (le demandeur, dans une réponse : le nom donné par le serveur, figé) et l'offre (mon prix).
-  frame.whoL = text("GameFontHighlightSmall", "TOPLEFT", 14, -50)
+  frame.whoL = text("CarnetPetit", "TOPLEFT", 14, -50)
   frame.who = input(170)
   frame.who:SetPoint("LEFT", frame.whoL, "RIGHT", 10, 0)
   frame.who:SetScript("OnTextChanged", function(self, user)
     if user then order().player = self:GetText() ~= "" and self:GetText() or nil end
   end)
-  frame.tipL = text("GameFontHighlightSmall", "LEFT", frame.who, "RIGHT", 18, 0)
+  frame.tipL = text("CarnetPetit", "LEFT", frame.who, "RIGHT", 18, 0)
   frame.tip = input(60)
   frame.tip:SetPoint("LEFT", frame.tipL, "RIGHT", 10, 0)
   frame.tip:SetScript("OnTextChanged", function(self, user)
@@ -132,7 +133,7 @@ local function build()
     local n = tonumber((self:GetText():gsub(",", ".")))
     order().tip = n and n >= 0 and math.floor(n * 10000 + 0.5) or nil
   end)
-  text("GameFontHighlightSmall", "LEFT", frame.tip, "RIGHT", 4, 0):SetText("po")
+  text("CarnetPetit", "LEFT", frame.tip, "RIGHT", 4, 0):SetText("po")
 
   -- Les deux listes : un titre, une recherche (quantité, « Ajouter »), puis une ligne par objet (quantité, « × » retire).
   -- Chaque colonne prend la moitié de la largeur ; agrandie, la fenêtre montre plus de lignes (refresh, OnSizeChanged).
@@ -140,19 +141,20 @@ local function build()
   for k, liste in ipairs({ "lines", "apporte" }) do
     local col = { liste = liste, rows = {} }
     -- La colonne entière reçoit un objet déposé (sous la recherche et les lignes, qui restent cliquables).
-    col.depot = CreateFrame("Frame", nil, frame)
-    col.depot:SetPoint("TOPLEFT", frame, k == 1 and "TOPLEFT" or "TOP", k == 1 and 10 or 4, -80)
-    col.depot:SetPoint("BOTTOMRIGHT", frame, k == 1 and "BOTTOM" or "BOTTOMRIGHT", -12, 70)
+    col.depot = lib.Carte(frame, { coins = 14 })
+    col.depot:SetPoint("TOPLEFT", frame, k == 1 and "TOPLEFT" or "TOP", k == 1 and 12 or 4, -84)
+    col.depot:SetPoint("BOTTOMRIGHT", frame, k == 1 and "BOTTOM" or "BOTTOMRIGHT", k == 1 and -4 or -12, 74)
     col.depot:SetFrameLevel(frame:GetFrameLevel() + 1)
-    col.title = text("GameFontNormal", "TOPLEFT", col.depot, "TOPLEFT", 4, -6)
+    col.title = lib.Titre(col.depot)
+    col.title:SetPoint("TOPLEFT", 12, -8)
     col.qty = input(32, true)
     col.qty:SetText("1")
     col.search = AzerothCommune.RechercheObjets(frame, col.qty, function(id, q)
       local ok, err = ns.mainAjouter(order(), liste, id, q)
       if not ok then say(err) end
       refresh()
-    end, 150)
-    col.search:SetPoint("TOPLEFT", col.depot, "TOPLEFT", 10, -26)
+    end, 140)
+    col.search:SetPoint("TOPLEFT", col.depot, "TOPLEFT", 18, -36)
     col.qty:SetPoint("LEFT", col.search, "RIGHT", 8, 0)
     col.add = button(frame, "Ajouter", 60, function() col.search:GetScript("OnEnterPressed")(col.search) end)
     col.add:SetPoint("LEFT", col.qty, "RIGHT", 6, 0)
@@ -167,13 +169,12 @@ local function build()
       if col.rows[i] then return col.rows[i] end
       local r = CreateFrame("Frame", nil, frame)
       r:SetHeight(ROW)
-      r:SetPoint("TOPLEFT", col.depot, "TOPLEFT", 4, -56 - (i - 1) * ROW)
-      r:SetPoint("RIGHT", col.depot, "RIGHT", -4, 0)
+      r:SetPoint("TOPLEFT", col.depot, "TOPLEFT", 12, -66 - (i - 1) * ROW)
+      r:SetPoint("RIGHT", col.depot, "RIGHT", -10, 0)
       r:SetFrameLevel(col.depot:GetFrameLevel() + 2)
-      r.icon = r:CreateTexture(nil, "ARTWORK")
-      r.icon:SetSize(18, 18)
+      r.icon = lib.Icone(r, 18)
       r.icon:SetPoint("LEFT", 0, 0)
-      r.qty = CreateFrame("EditBox", nil, r, "InputBoxTemplate")
+      r.qty = lib.Champ(r)
       r.qty:SetSize(36, 20)
       r.qty:SetPoint("RIGHT", -28, 0)
       r.qty:SetAutoFocus(false)
@@ -184,7 +185,7 @@ local function build()
         local n = tonumber(self:GetText())
         if user and n and n >= 1 then say(select(2, ns.mainQuantite(order(), liste, r.i, n))) end
       end)
-      r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      r.name = lib.Texte(r, "CarnetPetit")
       r.name:SetPoint("LEFT", 24, 0)
       r.name:SetPoint("RIGHT", r.qty, "LEFT", -10, 0)
       r.name:SetJustifyH("LEFT")
@@ -197,14 +198,14 @@ local function build()
       col.rows[i] = r
       return r
     end
-    col.more = col.depot:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") -- sous la dernière ligne qui tient (refresh)
+    col.more = lib.Texte(col.depot, "CarnetMentionPetite") -- sous la dernière ligne qui tient (refresh)
     frame.cols[k] = col
   end
 
-  frame.status = text("GameFontHighlightSmall", "BOTTOMLEFT", 14, 44)
+  frame.status = text("CarnetPetit", "BOTTOMLEFT", 14, 44)
   frame.status:SetWidth(W - 28)
   frame.status:SetJustifyH("LEFT")
-  text("GameFontDisableSmall", "BOTTOMRIGHT", -14, 62):SetText("Glisse un objet de tes sacs sur une liste : il y entre")
+  text("CarnetMentionPetite", "BOTTOMRIGHT", -14, 52):SetText("Glisse un objet de tes sacs sur une liste : il y entre")
   frame.go = button(frame, "Préparer la demande", 160, function()
     local o = order()
     if o.reponse then
@@ -220,7 +221,8 @@ local function build()
     frame:Hide()
     ns.openContracts(ns.ctKey(ct))
   end)
-  frame.go:SetPoint("BOTTOMLEFT", 14, 12)
+  frame.go:SetPoint("BOTTOMLEFT", 14, 14)
+  frame.go:Principal()
   frame.nouvelle = button(frame, "Nouvelle", 90, function() ns.mainNouvelle(); refresh() end)
   frame.nouvelle:SetPoint("LEFT", frame.go, "RIGHT", 6, 0)
   -- « Annoncer » : l'Annonce dans le Commerce (Annonce.lua) ; le bouton dit s'il peut partir, et sinon pourquoi ou quand.
@@ -232,7 +234,7 @@ local function build()
   frame.annonce:SetPoint("LEFT", frame.nouvelle, "RIGHT", 6, 0)
   -- Ce qui sert rarement (skill ui-addon : 3 ou 4 boutons au plus) : dans « Plus ». Importer une liste reçue (en
   -- chuchotement, ou collée) : un projet de Composants commandé en entier, ou, sans lui, cette commande à la main.
-  frame.plus = CreateFrame("DropdownButton", nil, frame, "WowStyle1DropdownTemplate")
+  frame.plus = lib.Choix(frame)
   frame.plus:SetWidth(90)
   frame.plus:OverrideText("Plus")
   frame.plus:SetPoint("LEFT", frame.annonce, "RIGHT", 6, 0)
@@ -266,8 +268,8 @@ function refresh()
     col.title:SetText(titres[k])
     col.search:SetShown(peut); col.qty:SetShown(peut); col.add:SetShown(peut)
     local list = o[col.liste]
-    local tient = math.floor((col.depot:GetHeight() - 56 - 14) / ROW) -- les lignes qui tiennent, « … et N autre(s) » dessous
-    col.more:SetPoint("TOPLEFT", col.depot, "TOPLEFT", 4, -56 - tient * ROW)
+    local tient = math.floor((col.depot:GetHeight() - 66 - 16) / ROW) -- les lignes qui tiennent, « … et N autre(s) » dessous
+    col.more:SetPoint("TOPLEFT", col.depot, "TOPLEFT", 12, -66 - tient * ROW)
     for i = 1, math.max(#col.rows, math.min(#list, tient)) do
       local l = i <= tient and list[i] or nil
       local r = col.ligne(i)
