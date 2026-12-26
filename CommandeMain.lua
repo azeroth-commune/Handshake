@@ -198,14 +198,13 @@ local function build()
       col.rows[i] = r
       return r
     end
-    col.more = lib.Texte(col.depot, "CarnetMentionPetite") -- sous la dernière ligne qui tient (refresh)
+    col.more = lib.Texte(col.depot, "CarnetMentionPetite") -- sous la dernière ligne qui tient, ou à la place de la première (refresh)
     frame.cols[k] = col
   end
 
   frame.status = text("CarnetPetit", "BOTTOMLEFT", 14, 44)
   frame.status:SetWidth(W - 28)
   frame.status:SetJustifyH("LEFT")
-  text("CarnetMentionPetite", "BOTTOMRIGHT", -14, 52):SetText("Glisse un objet de tes sacs sur une liste : il y entre")
   frame.go = button(frame, "Préparer la demande", 160, function()
     local o = order()
     if o.reponse then
@@ -269,7 +268,7 @@ function refresh()
     col.search:SetShown(peut); col.qty:SetShown(peut); col.add:SetShown(peut)
     local list = o[col.liste]
     local tient = math.floor((col.depot:GetHeight() - 66 - 16) / ROW) -- les lignes qui tiennent, « … et N autre(s) » dessous
-    col.more:SetPoint("TOPLEFT", col.depot, "TOPLEFT", 12, -66 - tient * ROW)
+    col.more:SetPoint("TOPLEFT", col.depot, "TOPLEFT", 12, -66 - (#list == 0 and 0 or tient) * ROW)
     for i = 1, math.max(#col.rows, math.min(#list, tient)) do
       local l = i <= tient and list[i] or nil
       local r = col.ligne(i)
@@ -285,7 +284,7 @@ function refresh()
       end
     end
     -- ponytail: les lignes qui tiennent (10 à la taille de départ ; le contrat en prend 30) ; un défilement si ça gêne
-    col.more:SetText(#list > tient and ("… et %d autre(s)"):format(#list - tient) or (#list == 0 and "(vide)" or ""))
+    col.more:SetText(#list > tient and ("… et %d autre(s)"):format(#list - tient) or (#list > 0 and "" or peut and "Glisse ici un objet de tes sacs : il y entre." or "(vide)"))
   end
   if c then
     frame.status:SetText(ns.ctStatus(c) == "a_signer" and ("Sa demande, v%s : ajoute ou retire des apports, fixe ton prix, puis contre-propose."):format(c.v)

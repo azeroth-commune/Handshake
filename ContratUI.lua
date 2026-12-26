@@ -330,7 +330,8 @@ end
 
 -- La fiche du contrat affiché (frame.ficheDe), dessinée de haut en bas dans le contenu qui défile, à sa largeur :
 -- en-tête, alertes, étapes en deux colonnes (la mienne à gauche), estimation (#73). Redessinée quand la largeur change.
-local ETAPE_W, ICONE, CHAMP_W = 92, 16, 64
+-- CHAMP_W : le plus gros montant d'un contrat (214748.3647) y tient en entier, un montant coupé se signerait sans être vu.
+local ETAPE_W, ICONE, CHAMP_W = 92, 16, 92
 -- Les montants se saisissent sur la fiche d'un préparé ou d'un à signer (#74) ; ailleurs, ils se lisent.
 local function saisissable(c) local s = ns.ctStatus(c) return s == "a_signer" or s == "brouillon" end
 local function dessiner()
@@ -348,7 +349,7 @@ local function dessiner()
   end
   frame.vide:Hide()
   local s = champs and saisie() or {}
-  local f, y, n = ns.ctFiche(apercu(c, s), ns.me(), c), 4, 0 -- 4 : le champ du délai dépasse de la ligne du titre
+  local f, y, n = ns.ctFiche(apercu(c, s), ns.me(), c), 4, 0
   if champs and #c.m == 0 then champs.caution:Hide() end -- pas d'apport, pas de caution
   local function place(r, x, dy, largeur)
     r:ClearAllPoints()
@@ -362,18 +363,14 @@ local function dessiner()
     y = y + r:GetStringHeight() + (apres or 6)
   end
   local function trait(r) place(r, 0, 2, w - 6); y = y + 10 end
-  -- En-tête : le titre est le bouton de la bulle du nom ; l'échéance à droite.
-  frame.titre:SetText(f.titre)
+  -- En-tête : le titre est le bouton de la bulle du nom, sur toute la largeur (l'état du contrat s'y lit en entier) ; le délai à
+  -- saisir et l'échéance à droite de la ligne du dessous.
+  frame.titre.texte:SetText(f.titre)
   frame.titre.bulle = f.bulle
   place(frame.titre, 0, 0, w - 6)
   frame.echeance:SetText(f.echeance)
   frame.echeance:Show()
-  local avant = frame.echeance -- le délai à saisir, juste avant l'échéance
-  if champs then
-    champs.delai:Show(); champs.delaiTexte:Show()
-    avant = champs.delaiTexte
-  end
-  frame.titre:GetFontString():SetPoint("RIGHT", avant, "LEFT", -8, 0)
+  if champs then champs.delai:Show(); champs.delaiTexte:Show() end
   y = y + 22
   texte(frame.role, f.role, 0, w - 6)
   if #f.alertes > 0 then texte(frame.alertes, table.concat(f.alertes, "\n"), 0, w - 6) end
@@ -659,10 +656,11 @@ local function build()
   frame.vide:SetText("|cff999999Aucun contrat. « Commander » un bloc dans Composants, ou « + Nouvelle commande » puis « Préparer la demande ».|r")
   frame.titre = CreateFrame("Button", nil, C)
   frame.titre:SetHeight(16)
-  frame.titre:SetFontString(lib.Texte(frame.titre, "CarnetSousTitre"))
-  frame.titre:GetFontString():SetPoint("LEFT")
-  frame.titre:GetFontString():SetJustifyH("LEFT")
-  frame.titre:GetFontString():SetWordWrap(false)
+  frame.titre.texte = lib.Texte(frame.titre, "CarnetSousTitre")
+  frame.titre:SetFontString(frame.titre.texte)
+  frame.titre.texte:SetAllPoints()
+  frame.titre.texte:SetJustifyH("LEFT")
+  frame.titre.texte:SetWordWrap(false)
   frame.titre:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     for i, l in ipairs(self.bulle) do
@@ -673,9 +671,8 @@ local function build()
   frame.titre:SetScript("OnLeave", function() GameTooltip:Hide() end)
   frame.fiche[#frame.fiche + 1] = frame.titre
   frame.echeance = fs()
-  frame.echeance:SetPoint("TOPRIGHT", C, "TOPRIGHT", -6, -6)
+  frame.echeance:SetPoint("TOPRIGHT", C, "TOPRIGHT", -6, -26)
   frame.echeance:SetJustifyH("RIGHT")
-  frame.titre:GetFontString():SetPoint("RIGHT", frame.echeance, "LEFT", -8, 0)
   frame.role, frame.alertes, frame.apres, frame.estimation = fs(), fs(), fs(), fs()
   for i = 1, 2 do
     local t = C:CreateTexture(nil, "ARTWORK")

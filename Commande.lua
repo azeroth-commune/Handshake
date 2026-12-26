@@ -645,8 +645,10 @@ function ns.openImport()
     ok:SetText("Importer")
     ok:SetScript("OnClick", function() f:Hide(); ns.importText(text:GetText(), who:GetText()) end)
     local hint = lib.Texte(f, "CarnetMentionPetite")
-    hint:SetPoint("BOTTOMLEFT", 14, 16)
-    hint:SetText("Le dernier message reçu avec des objets ; Maj+clic sur un objet pour en ajouter.")
+    hint:SetPoint("BOTTOMLEFT", 14, 12)
+    hint:SetPoint("BOTTOMRIGHT", ok, "BOTTOMLEFT", -10, 0)
+    hint:SetJustifyH("LEFT")
+    hint:SetText("Le dernier message reçu avec des objets ; Maj+clic sur un objet l'ajoute.")
     if ChatEdit_InsertLink then
       hooksecurefunc("ChatEdit_InsertLink", function(link)
         if text:HasFocus() and link then text:Insert(" 1x" .. link) end

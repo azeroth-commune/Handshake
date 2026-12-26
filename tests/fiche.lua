@@ -41,6 +41,12 @@ test("Fiche : l'en-tête (avec qui, version, état, rôle, échéance) ; GUID, e
         assertTrue(f.titre:GetText():find("Carla Fiche · v2 · ", 1, true) == 1 and f.titre:GetText():find("À SIGNER PAR TOI", 1, true) ~= nil, f.titre:GetText())
         assertTrue(f.echeance:GetText():find("échéance dans 2 j", 1, true) ~= nil or f.echeance:GetText():find("échéance dans 3 j", 1, true) ~= nil, f.echeance:GetText())
         assertTrue(f.echeance:GetRight() > f.titre:GetFontString():GetLeft() + 200, "l'échéance à droite")
+        assertTrue(f.echeance:GetTop() <= f.titre:GetBottom(), "sous le titre, qui a toute la largeur")
+        local vu = getmetatable(f.titre.texte).__index.GetText(f.titre.texte) -- le texte affiché, pas celui que rend le carnet
+        assertTrue(vu:find("ffd100", 1, true) == nil, "l'état du contrat à l'encre : " .. vu:gsub("|", "¦"))
+        local plein = f:CreateFontString(nil, "OVERLAY", "CarnetTexte")
+        plein:SetText("214748.3647")
+        assertTrue(plein:GetStringWidth() + 8 <= f.champs.livraison:GetWidth(), "le plus gros montant tient dans son champ : " .. plein:GetStringWidth())
         assertEquals("Tu es le client.", f.role:GetText())
         local b = bulle(f.titre)
         assertTrue(b:find(CARLA, 1, true) and b:find("empreinte 00000000", 1, true) and b:find("vérifié au premier échange", 1, true)
