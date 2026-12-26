@@ -13,14 +13,15 @@
 -- ou dans la liste sans lui. La fenêtre retient la clé du contrat affiché, et chaque clic de sa fiche part avec ce
 -- contrat-là, tel qu'affiché (empreinte), ou rien (#69).
 local _, ns = ...
+local lib = AzerothCommune
 
 -- La colonne des contrats à gauche (COL_W), le contrat affiché à droite de X0. W × H : taille de départ et minimum, ce
 -- que prend le cas courant (la fiche d'un contrat à deux étapes et sa rangée de boutons) ; le texte défile, on agrandit.
 -- Mesuré au simulateur (#82) : à deux étapes, deux apports, deux alertes (identité, ce qui a changé) et l'estimation sur
--- une ligne, la fiche prend ~255 px ; la zone qui défile fait H − 78.
-local COL_W, X0 = 150, 166
-local W, H = 680, 340
-local ENTREE_H, NOUVELLE_H, ARCHIVES_H = 34, 22, 22
+-- une ligne, la fiche prend ~255 px ; la zone qui défile fait H − 102.
+local COL_W, X0 = 176, 200
+local W, H = 740, 372
+local ENTREE_H, NOUVELLE_H, ARCHIVES_H = 44, 30, 24
 local frame, list, pos, shownHash = nil, {}, 1, nil
 local deplie = false -- « Archivés (n) » replié par défaut, pour la session (#72)
 -- Le contrat affiché, retenu par sa clé à travers les rafraîchissements (#69), et l'empreinte de ce qui en est affiché.
@@ -29,7 +30,9 @@ local firstShown = {} -- empreinte -> moment où cette version a été affichée
 local STATUS = { brouillon = "|cff999999BROUILLON (pas envoyé)|r", envoye = "|cffe6994dEN ATTENTE DE SA RÉPONSE|r",
   a_signer = "|cffffd100À SIGNER PAR TOI|r", signe = "|cff59cc73SIGNÉ|r", clos = "|cff59cc73CLOS|r", echu = "|cffe64d4dÉCHU|r",
   refuse = "|cffe64d4dREFUSÉ|r", retire = "|cff999999RETIRÉ|r" }
--- Dans la colonne des contrats : l'état en un mot (avec la couleur de STATUS).
+-- Dans la colonne des contrats : l'état en un mot, sa pastille et son liseré : prune, à toi de jouer ; ambre, attends l'autre.
+local TEINTE = { brouillon = "taupe", envoye = "ambre", a_signer = "prune", signe = "olive", clos = "olive", echu = "brique",
+  refuse = "brique", retire = "taupe" }
 local COURT = { brouillon = "brouillon", envoye = "en attente", a_signer = "à signer", signe = "signé", clos = "clos",
   echu = "échu", refuse = "refusé", retire = "retiré" }
 -- L'ordre de la colonne : à signer, préparé, en attente, signé, puis le dernier terminé (et les désarchivés) ; les
@@ -327,7 +330,8 @@ end
 
 -- La fiche du contrat affiché (frame.ficheDe), dessinée de haut en bas dans le contenu qui défile, à sa largeur :
 -- en-tête, alertes, étapes en deux colonnes (la mienne à gauche), estimation (#73). Redessinée quand la largeur change.
-local ETAPE_W, ICONE, CHAMP_W = 92, 16, 64
+-- CHAMP_W : le plus gros montant d'un contrat (214748.3647) y tient en entier, un montant coupé se signerait sans être vu.
+local ETAPE_W, ICONE, CHAMP_W = 92, 16, 92
 -- Les montants se saisissent sur la fiche d'un préparé ou d'un à signer (#74) ; ailleurs, ils se lisent.
 local function saisissable(c) local s = ns.ctStatus(c) return s == "a_signer" or s == "brouillon" end
 local function dessiner()
@@ -345,7 +349,7 @@ local function dessiner()
   end
   frame.vide:Hide()
   local s = champs and saisie() or {}
-  local f, y, n = ns.ctFiche(apercu(c, s), ns.me(), c), 0, 0
+  local f, y, n = ns.ctFiche(apercu(c, s), ns.me(), c), 4, 0
   if champs and #c.m == 0 then champs.caution:Hide() end -- pas d'apport, pas de caution
   local function place(r, x, dy, largeur)
     r:ClearAllPoints()
@@ -359,18 +363,14 @@ local function dessiner()
     y = y + r:GetStringHeight() + (apres or 6)
   end
   local function trait(r) place(r, 0, 2, w - 6); y = y + 10 end
-  -- En-tête : le titre est le bouton de la bulle du nom ; l'échéance à droite.
-  frame.titre:SetText(f.titre)
+  -- En-tête : le titre est le bouton de la bulle du nom, sur toute la largeur (l'état du contrat s'y lit en entier) ; le délai à
+  -- saisir et l'échéance à droite de la ligne du dessous.
+  frame.titre.texte:SetText(f.titre)
   frame.titre.bulle = f.bulle
   place(frame.titre, 0, 0, w - 6)
   frame.echeance:SetText(f.echeance)
   frame.echeance:Show()
-  local avant = frame.echeance -- le délai à saisir, juste avant l'échéance
-  if champs then
-    champs.delai:Show(); champs.delaiTexte:Show()
-    avant = champs.delaiTexte
-  end
-  frame.titre:GetFontString():SetPoint("RIGHT", avant, "LEFT", -8, 0)
+  if champs then champs.delai:Show(); champs.delaiTexte:Show() end
   y = y + 22
   texte(frame.role, f.role, 0, w - 6)
   if #f.alertes > 0 then texte(frame.alertes, table.concat(f.alertes, "\n"), 0, w - 6) end
@@ -434,11 +434,12 @@ end
 local function boutons()
   for _, b in ipairs(frame.actions) do b:Hide() end
   local c = frame.ficheDe
+  frame.feuille:Lisere(c and (TEINTE[ns.ctStatus(c)] or "taupe") or "trait")
   local attend = c and ns.ctEnAttente(c)
   for _, e in ipairs({ frame.champs.caution, frame.champs.livraison, frame.champs.delai }) do
     if attend then e:ClearFocus() end
     e:SetEnabled(not attend)
-    e:SetTextColor(attend and 0.6 or 1, attend and 0.6 or 1, attend and 0.6 or 1)
+    e:SetTextColor(lib.Couleur(attend and "efface" or "encre"))
   end
   frame.counter:SetText(attend and "En route…" or "Contre-proposer")
   frame.send:SetText(attend and "En route…" or "Envoyer")
@@ -519,7 +520,7 @@ end
 local function build()
   frame = ns.newWindow("HandshakeContratsFrame", "Contrats", W, H)
   local function button(text, w, onClick)
-    local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    local b = lib.Bouton(frame)
     b:SetSize(w, 22)
     b:SetText(text)
     -- Un clic agit sur le contrat AFFICHÉ (#69, P3) : relu dans la base par sa clé, et seulement s'il n'a pas changé depuis
@@ -538,67 +539,52 @@ local function build()
   end
   -- Le contrat affiché : une colonne de tous les contrats, comme celle des projets de Composants (skill ui-addon : pas de
   -- menu déroulant) ; une entrée par contrat : l'icône du premier objet livré, le nom de l'autre, l'état en couleur en
-  -- dessous (la version est sur la fiche) ; la bulle donne tous les objets. Celle affichée surlignée (le surlignage du
-  -- jeu, tenu, et un trait doré) ; clic = l'afficher. Elle défile au-delà de sa hauteur. En bas, « Archivés (n) », replié
+  -- dessous (la version est sur la fiche) ; la bulle donne tous les objets. Celle affichée est choisie (bord prune) ; clic
+  -- = l'afficher. Elle défile au-delà de sa hauteur. En bas, « Archivés (n) », replié
   -- par défaut ; clic droit sur un archivé : « Désarchiver » (#72). En tête, fixe hors de la liste qui défile,
   -- « + Nouvelle commande » : la Commande à la main, sans arbre ni projet (#38, #70).
-  local col = CreateFrame("Frame", nil, frame, "InsetFrameTemplate")
-  col:SetPoint("TOPLEFT", 10, -30) -- sous la barre de titre du gabarit
+  local col = CreateFrame("Frame", nil, frame)
+  col:SetPoint("TOPLEFT", 10, -44) -- sous le titre
   col:SetPoint("BOTTOMLEFT", 10, 10)
   col:SetWidth(COL_W)
-  local sc = CreateFrame("ScrollFrame", nil, col, "UIPanelScrollFrameTemplate")
-  sc:SetPoint("TOPLEFT", 4, -4 - NOUVELLE_H)
-  sc:SetPoint("BOTTOMRIGHT", -24, 4)
+  local sc = lib.Defilement(col)
+  sc:SetPoint("TOPLEFT", 4, -NOUVELLE_H)
+  sc:SetPoint("BOTTOMRIGHT", -20, 0)
   local liste = CreateFrame("Frame", nil, sc)
   liste:SetSize(COL_W - 28, 1)
   sc:SetScrollChild(liste)
-  local nouvelle = CreateFrame("Button", nil, col)
-  nouvelle:SetSize(COL_W - 28, NOUVELLE_H - 2)
-  nouvelle:SetPoint("TOPLEFT", 4, -4)
-  nouvelle:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-  nouvelle:SetFontString(nouvelle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")) -- doré, aligné sur les noms
-  nouvelle:GetFontString():SetPoint("LEFT", 8, 0)
+  local nouvelle = lib.Bouton(col)
+  nouvelle:SetSize(COL_W - 32, 22)
+  nouvelle:SetPoint("TOPLEFT", 4, 0)
   nouvelle:SetText("+ Nouvelle commande")
   nouvelle:SetScript("OnClick", function() ns.openCommandeMain() end)
-  -- L'en-tête des archivés, comme ceux du journal de quêtes (le + / – du jeu).
+  -- L'en-tête des archivés : son chevron, vers le bas quand ils sont dépliés.
   local archives = CreateFrame("Button", nil, liste)
   archives:SetSize(COL_W - 28, ARCHIVES_H - 2)
-  archives:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-  archives.signe = archives:CreateTexture(nil, "ARTWORK")
-  archives.signe:SetSize(14, 14)
-  archives.signe:SetPoint("LEFT", 6, 0)
-  archives:SetFontString(archives:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"))
+  archives.signe = lib.Signe(archives, "chevron", 12, "taupe")
+  archives.signe:SetPoint("LEFT", 4, 0)
+  archives:SetFontString(lib.Texte(archives, "CarnetEtiquette"))
   archives:GetFontString():SetPoint("LEFT", archives.signe, "RIGHT", 4, 0)
   archives:SetScript("OnClick", function() deplie = not deplie; frame.syncColonne() end)
   frame.archives = archives
   frame.entrees = {}
   local function entree(i)
-    local b = CreateFrame("Button", nil, liste)
-    b:SetSize(COL_W - 28, ENTREE_H - 2)
+    local b = lib.Carte(liste, { genre = "Button" })
+    b:SetSize(COL_W - 32, ENTREE_H - 6)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b.fond = b:CreateTexture(nil, "BACKGROUND")
-    b.fond:SetAllPoints()
-    b.fond:SetTexture("Interface\\QuestFrame\\UI-QuestLogTitleHighlight")
-    b.fond:SetBlendMode("ADD")
-    b.fond:SetVertexColor(1, 0.82, 0, 0.5)
-    b.trait = b:CreateTexture(nil, "ARTWORK")
-    b.trait:SetPoint("TOPLEFT"); b.trait:SetPoint("BOTTOMLEFT"); b.trait:SetWidth(2)
-    b.trait:SetColorTexture(1, 0.82, 0, 0.9)
-    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    b.icone = b:CreateTexture(nil, "ARTWORK")
-    b.icone:SetSize(22, 22)
-    b.icone:SetPoint("LEFT", 6, 0)
-    b.nom = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.nom:SetPoint("TOPLEFT", 32, -4); b.nom:SetPoint("RIGHT", -4, 0)
+    b.icone = lib.Icone(b, 24)
+    b.icone:SetPoint("LEFT", 11, 0)
+    b.nom = lib.Texte(b, "CarnetPetit")
+    b.nom:SetPoint("TOPLEFT", 41, -5); b.nom:SetPoint("RIGHT", -6, 0)
     b.nom:SetJustifyH("LEFT"); b.nom:SetWordWrap(false)
-    b.etat = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    b.etat:SetPoint("TOPLEFT", 32, -18); b.etat:SetPoint("RIGHT", -4, 0)
-    b.etat:SetJustifyH("LEFT")
+    b.etat = lib.Pastille(b)
+    b.etat:SetHeight(15)
+    b.etat:SetPoint("BOTTOMRIGHT", -5, 4)
     b:SetScript("OnClick", function(self, souris)
       local c = self.c
       if souris ~= "RightButton" then shownKey = ns.ctKey(c); return refresh() end
       if c.archive then
-        MenuUtil.CreateContextMenu(self, function(_, root)
+        lib.MenuContextuel(self, function(_, root)
           root:CreateButton("Désarchiver", function() ns.ctDesarchiver(c); refresh() end)
         end)
       end
@@ -619,7 +605,7 @@ local function build()
     for _, c in ipairs(list) do if c.archive then n = n + 1 end end
     archives:SetShown(n > 0)
     archives:SetText(("Archivés (%d)"):format(n))
-    archives.signe:SetTexture(deplie and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
+    archives.signe:SetRotation(deplie and 0 or math.pi / 2)
     for i, c in ipairs(list) do
       local b = frame.entrees[i] or entree(i)
       if i == #list - n + 1 then archives:SetPoint("TOPLEFT", 0, -y); y = y + ARCHIVES_H end -- le premier archivé
@@ -627,10 +613,10 @@ local function build()
       b.c = c
       b.nom:SetText(c.peer and c.peer.name or "?")
       b.icone:SetTexture(c.o[1] and C_Item.GetItemIconByID(c.o[1].id) or "Interface\\Icons\\INV_Misc_Note_01")
-      local couleur = (STATUS[s] or ""):match("^|c" .. ("%x"):rep(8)) -- la couleur de l'état en entier (8 chiffres : « |cff999999BROUILLON »)
-      b.etat:SetText(couleur and (couleur .. (COURT[s] or s) .. "|r") or (COURT[s] or s))
-      b.fond:SetShown(i == pos)
-      b.trait:SetShown(i == pos)
+      b.etat:SetText(COURT[s] or s)
+      b.etat:Teinte(TEINTE[s] or "taupe")
+      b:Lisere(TEINTE[s] or "taupe")
+      b:Choisie(i == pos)
       b:SetAlpha(c.archive and 0.5 or 1)
       b:SetPoint("TOPLEFT", 0, -y)
       b:SetShown(not c.archive or deplie)
@@ -641,12 +627,15 @@ local function build()
     if sc.ScrollBar then sc.ScrollBar:SetShown(liste:GetHeight() > sc:GetHeight()) end -- la barre seulement si ça déborde
   end
 
-  local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", X0, -34) -- sous la barre de titre
-  scroll:SetPoint("BOTTOMRIGHT", -32, 44)
+  frame.feuille = lib.Carte(frame, { coins = 14 }) -- la fiche, son liseré à la couleur de l'état du contrat
+  frame.feuille:SetPoint("TOPLEFT", X0 - 8, -44)
+  frame.feuille:SetPoint("BOTTOMRIGHT", -14, 44)
+  local scroll = lib.Defilement(frame.feuille)
+  scroll:SetPoint("TOPLEFT", 18, -10)
+  scroll:SetPoint("BOTTOMRIGHT", -20, 8)
   local C = CreateFrame("Frame", nil, scroll)
   frame.content, frame.scroll = C, scroll
-  C:SetSize(W - X0 - 36, 1)
+  C:SetSize(W - X0 - 44, 1)
   scroll:SetScrollChild(C)
   scroll:SetScript("OnSizeChanged", function(_, w) -- la fiche suit la largeur de la fenêtre agrandie
     C:SetWidth(w)
@@ -655,22 +644,23 @@ local function build()
   -- Les morceaux de la fiche (dessiner les place) : frame.fiche les liste pour tout cacher d'un coup.
   frame.fiche, frame.cellules, frame.traits, frame.etapes = {}, {}, {}, {}
   local function fs(police)
-    local t = C:CreateFontString(nil, "OVERLAY", police or "GameFontHighlightSmall")
+    local t = lib.Texte(C, police)
     t:SetJustifyH("LEFT")
     t:SetSpacing(2)
     frame.fiche[#frame.fiche + 1] = t
     return t
   end
-  frame.vide = C:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  frame.vide = lib.Texte(C, "CarnetPetit")
   frame.vide:SetPoint("TOPLEFT")
   frame.vide:SetJustifyH("LEFT")
   frame.vide:SetText("|cff999999Aucun contrat. « Commander » un bloc dans Composants, ou « + Nouvelle commande » puis « Préparer la demande ».|r")
   frame.titre = CreateFrame("Button", nil, C)
   frame.titre:SetHeight(16)
-  frame.titre:SetFontString(frame.titre:CreateFontString(nil, "OVERLAY", "GameFontNormal"))
-  frame.titre:GetFontString():SetPoint("LEFT")
-  frame.titre:GetFontString():SetJustifyH("LEFT")
-  frame.titre:GetFontString():SetWordWrap(false)
+  frame.titre.texte = lib.Texte(frame.titre, "CarnetSousTitre")
+  frame.titre:SetFontString(frame.titre.texte)
+  frame.titre.texte:SetAllPoints()
+  frame.titre.texte:SetJustifyH("LEFT")
+  frame.titre.texte:SetWordWrap(false)
   frame.titre:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     for i, l in ipairs(self.bulle) do
@@ -681,24 +671,23 @@ local function build()
   frame.titre:SetScript("OnLeave", function() GameTooltip:Hide() end)
   frame.fiche[#frame.fiche + 1] = frame.titre
   frame.echeance = fs()
-  frame.echeance:SetPoint("TOPRIGHT", C, "TOPRIGHT", -6, -2)
+  frame.echeance:SetPoint("TOPRIGHT", C, "TOPRIGHT", -6, -26)
   frame.echeance:SetJustifyH("RIGHT")
-  frame.titre:GetFontString():SetPoint("RIGHT", frame.echeance, "LEFT", -8, 0)
   frame.role, frame.alertes, frame.apres, frame.estimation = fs(), fs(), fs(), fs()
   for i = 1, 2 do
     local t = C:CreateTexture(nil, "ARTWORK")
     t:SetHeight(1)
-    t:SetColorTexture(1, 0.82, 0, 0.25)
+    t:SetColorTexture(lib.Couleur("rose"))
     frame.traits[i] = t
     frame.fiche[#frame.fiche + 1] = t
   end
-  for i = 1, 2 do frame.etapes[i] = { fs("GameFontNormalSmall"), fs("GameFontNormalSmall"), fs("GameFontNormalSmall") } end
+  for i = 1, 2 do frame.etapes[i] = { fs("CarnetEtiquette"), fs("CarnetEtiquette"), fs("CarnetEtiquette") } end
   -- Les champs des montants (#74), placés par dessiner : caution et livraison dans leur étape, le délai dans l'en-tête.
   -- Entrée ne valide rien (P7, n° 25) ; chaque frappe ne fait que redessiner la fiche et choisir les boutons (Signer ou
   -- Contre-proposer).
   local ch = {}
   local function champ(w)
-    local e = CreateFrame("EditBox", nil, C, "InputBoxTemplate")
+    local e = lib.Champ(C)
     e:SetSize(w, 20)
     e:SetAutoFocus(false)
     e:SetScript("OnEnterPressed", e.ClearFocus)
@@ -715,10 +704,9 @@ local function build()
   frame.nouvelleCellule = function()
     local b = CreateFrame("Button", nil, C)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b.icone = b:CreateTexture(nil, "ARTWORK")
-    b.icone:SetSize(ICONE, ICONE)
+    b.icone = lib.Icone(b, ICONE)
     b.icone:SetPoint("TOPLEFT")
-    b.texte = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.texte = lib.Texte(b, "CarnetPetit")
     b.texte:SetJustifyH("LEFT")
     b:SetScript("OnEnter", bulleObjet)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -766,13 +754,13 @@ local function build()
   -- Parti en clair, il n'a pas Handshake : tu notes son accord. Ton panneau vérifiera tes échanges contre TA copie.
   frame.manual = button("Il a dit oui", 110, function(c) ns.ctIlADitOui(c) end)
   frame.actions = { frame.accept, frame.refuse, frame.reply, frame.counter, frame.cancel, frame.send, frame.withdraw, frame.manual }
-  frame.accept:SetPoint("BOTTOMLEFT", X0, 12)
+  frame.accept:SetPoint("BOTTOMLEFT", X0 - 6, 14)
   frame.refuse:SetPoint("LEFT", frame.accept, "RIGHT", 6, 0)
   frame.reply:SetPoint("LEFT", frame.refuse, "RIGHT", 6, 0)
-  frame.counter:SetPoint("BOTTOMLEFT", X0, 12)
+  frame.counter:SetPoint("BOTTOMLEFT", X0 - 6, 14)
   frame.cancel:SetPoint("LEFT", frame.counter, "RIGHT", 6, 0)
-  frame.send:SetPoint("BOTTOMLEFT", X0, 12)
-  frame.withdraw:SetPoint("BOTTOMLEFT", X0, 12)
+  frame.send:SetPoint("BOTTOMLEFT", X0 - 6, 14)
+  frame.withdraw:SetPoint("BOTTOMLEFT", X0 - 6, 14)
   frame.manual:SetPoint("LEFT", frame.withdraw, "RIGHT", 6, 0)
 
   frame:SetScript("OnShow", refresh)

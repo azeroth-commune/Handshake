@@ -8,6 +8,7 @@
 --   * boîte de réception : un message tapé ou collé (modifié si tu veux, pour jouer l'attaquant), reçu de qui tu veux ;
 --   * faux échange : ce que chacun pose, évalué par le vrai panneau, puis inscrit.
 local _, ns = ...
+local lib = AzerothCommune
 
 local TESTER = { name = "Testeur Bacasable", guid = "Player-0-00000DEB" } -- numéro de serveur 0 : il n'existe pas
 local dbg = { on = false, as = nil, auto = true, log = {} }
@@ -101,28 +102,27 @@ local function build()
   -- donne sa hauteur au journal.
   local function bas(y) return H + y end
   local function button(text, w, onClick)
-    local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    local b = lib.Bouton(frame)
     b:SetSize(w, 22)
     b:SetText(text)
     b:SetScript("OnClick", function() onClick(); refreshAll() end)
     return b
   end
   local function check(label, x, y, get, set)
-    local cb = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
+    local cb = lib.Case(frame)
     cb:SetSize(22, 22)
     cb:SetPoint("TOPLEFT", x, y)
-    local t = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    t:SetPoint("LEFT", cb, "RIGHT", 0, 0)
-    t:SetText(label)
+    cb.Text:SetFontObject("CarnetPetit")
+    cb.Text:SetText(label)
     cb:SetScript("OnClick", function(self) set(self:GetChecked()); refreshAll() end)
     cb.get = get
     return cb
   end
   local function input(w, x, y, label)
-    local t = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local t = lib.Texte(frame, "CarnetPetit")
     t:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", x, bas(y - 4))
     t:SetText(label)
-    local e = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+    local e = lib.Champ(frame)
     e:SetSize(w, 22)
     e:SetPoint("LEFT", t, "RIGHT", 10, 0)
     e:SetAutoFocus(false)
@@ -131,9 +131,9 @@ local function build()
     return e
   end
 
-  local sandbox = check("Bac à sable : rien ne part sur le réseau", 12, -38, function() return dbg.on end, setSandbox)
-  local auto = check("Livrer automatiquement à l'autre", 330, -38, function() return dbg.auto end, function(v) dbg.auto = v and true or false end)
-  frame.who = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local sandbox = check("Bac à sable : rien ne part sur le réseau", 12, -42, function() return dbg.on end, setSandbox)
+  local auto = check("Livrer automatiquement à l'autre", 330, -42, function() return dbg.auto end, function(v) dbg.auto = v and true or false end)
+  frame.who = lib.Texte(frame, "CarnetSousTitre")
   frame.who:SetPoint("TOPLEFT", 16, -70)
   local swap = button("Jouer l'autre", 120, function()
     if not dbg.on then setSandbox(true) end
@@ -142,15 +142,15 @@ local function build()
   swap:SetPoint("TOPRIGHT", -14, -66)
 
   -- Journal
-  local logTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local logTitle = lib.Texte(frame, "CarnetSousTitre")
   logTitle:SetPoint("TOPLEFT", 14, -98)
   logTitle:SetText("Journal (ce qui serait parti) — Ctrl+A puis Ctrl+C pour copier")
-  local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+  local scroll = lib.Defilement(frame)
   scroll:SetPoint("TOPLEFT", 14, -116)
   scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -32, H - 316)
   local log = CreateFrame("EditBox", nil, scroll)
   log:SetMultiLine(true)
-  log:SetFontObject("GameFontHighlightSmall")
+  log:SetFontObject("CarnetPetit")
   log:SetWidth(560)
   scroll:SetScript("OnSizeChanged", function(_, w) log:SetWidth(w) end)
   log:SetAutoFocus(false)
@@ -180,7 +180,7 @@ local function build()
   last:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 14, bas(-388))
 
   -- Faux échange
-  local trTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local trTitle = lib.Texte(frame, "CarnetSousTitre")
   trTitle:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 14, bas(-424))
   trTitle:SetText("Faux échange avec l'autre (« 3858x20 7963x1 5.5po 30pa »)")
   local give = input(220, 14, -446, "Tu donnes")

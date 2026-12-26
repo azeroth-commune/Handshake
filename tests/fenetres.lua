@@ -39,7 +39,7 @@ async_test("Commande à la main agrandie : plus de lignes, les boutons du bas re
                     assertEquals(14, vues(), "agrandie : toutes les lignes")
                     assertEquals("", f.cols[1].more:GetText())
                     local go = bouton(f, "Préparer la demande")
-                    assertTrue(math.abs(go:GetBottom() - f:GetBottom() - 12) < 1, "« Préparer la demande » collé au bas")
+                    assertTrue(math.abs(go:GetBottom() - f:GetBottom() - 14) < 1, "« Préparer la demande » collé au bas")
                     assertTrue(f.cols[2].depot:GetLeft() > f:GetLeft() + (w + 200) / 2 - 10, "la seconde colonne prend la moitié droite")
                 end)
                 fin()
@@ -49,13 +49,13 @@ async_test("Commande à la main agrandie : plus de lignes, les boutons du bas re
     end)
 end)
 
-async_test("Contrats agrandie : la fiche suit la largeur ; aucun bouton en haut, la fiche sous la barre de titre", function(done)
+async_test("Contrats agrandie : la fiche suit la largeur ; aucun bouton en haut, la fiche sous le titre", function(done)
     SlashCmdList.HANDSHAKECONTRAT()
     local f = HandshakeContratsFrame
     local w, h = f:GetSize()
     for _, t in ipairs({ "Commande à la main", "Sauvegarder" }) do assertNil(bouton(f, t), "plus de « " .. t .. " »") end
     local haut = f.content:GetTop()
-    assertTrue(haut <= f:GetTop() - 24 and haut >= f:GetTop() - 40, "la fiche sous la barre de titre : " .. (f:GetTop() - haut))
+    assertTrue(haut <= f:GetTop() - 40 and haut >= f:GetTop() - 60, "la fiche sous le titre : " .. (f:GetTop() - haut))
     local avant = f.content:GetWidth()
     f:SetSize(w + 200, h)
     ensuite(done, function()
@@ -92,9 +92,8 @@ test("Contrats : une colonne à gauche, une entrée par contrat ; un clic l'affi
             assertTrue(b.nom:GetText():find(noms[i], 1, true) == 1, b.nom:GetText())
             b:Click()
             assertTrue(f.titre:GetText():find(noms[i], 1, true) == 1, "le clic affiche " .. noms[i])
-            for _, x in ipairs(montrees) do assertEquals(x == b, x.fond:IsShown(), "surlignée : seulement l'affichée") end
-            assertTrue(b.trait:IsShown(), "le trait doré")
-            assertEquals(({ "brouillon", "en attente", "à signer", "signé" })[i], (b.etat:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "l'état court")
+            for _, x in ipairs(montrees) do assertEquals(x == b, x.choisie, "choisie : seulement l'affichée") end
+            assertEquals(({ "brouillon", "en attente", "à signer", "signé" })[i], b.etat:GetText(), "l'état court")
         end
         -- l'ordre de la colonne : à signer, brouillon, en attente, signé (ORDER)
         local rang = {}
@@ -140,7 +139,7 @@ test("contrat pendant l'échange : pas de poignée, tout son texte dans le cadre
     end)
     if HandshakeEchangePanel then HandshakeEchangePanel:Hide() end
     if HandshakeDebug then -- le bac à sable recoupé (ouvrir le debug l'allume) : les tests suivants envoient pour de vrai
-        local sable = tous(HandshakeDebug, function(c) return c:GetObjectType() == "CheckButton" and c:GetChecked() and c:GetPoint(1) and select(5, c:GetPoint(1)) == -38 and select(4, c:GetPoint(1)) == 12 end)[1]
+        local sable = tous(HandshakeDebug, function(c) return c:GetObjectType() == "CheckButton" and c:GetChecked() and (c.Text:GetText() or ""):find("Bac à sable", 1, true) end)[1]
         if sable then sable:Click() end
         HandshakeDebug:Hide()
     end

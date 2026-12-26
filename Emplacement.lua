@@ -22,6 +22,7 @@
 -- - La Réponse en phases (#60) : Lancer attend la signature de son contrat (« Lancer (contrat à signer) ») ; Finie quand il
 --   est clos.
 local _, ns = ...
+local lib = AzerothCommune
 
 local function liste(p)
   local r = HandshakeDB.commandes and HandshakeDB.commandes[p.id]
@@ -104,13 +105,13 @@ local function construire()
   local P = ns.newWindow("HandshakeContratPanneau", "", 340, 214, { redimensionnable = false }) -- sa hauteur suit ce qui est livré (sync)
   P:SetFrameStrata("DIALOG")
   local function texte(font, ...)
-    local t = P:CreateFontString(nil, "OVERLAY", font)
+    local t = lib.Texte(P, font)
     t:SetPoint(...)
     t:SetJustifyH("LEFT")
     return t
   end
   local function champ(w, onChange)
-    local e = CreateFrame("EditBox", nil, P, "InputBoxTemplate")
+    local e = lib.Champ(P)
     e:SetSize(w, 22)
     e:SetAutoFocus(false)
     e:SetScript("OnEnterPressed", e.ClearFocus)
@@ -122,26 +123,26 @@ local function construire()
     local i = p and rangDe(p, P.id)
     if i then return p, i, ns.projetCommande(p, i) end
   end
-  P.quoi = texte("GameFontHighlightSmall", "TOPLEFT", 14, -38)
+  P.quoi = texte("CarnetPetit", "TOPLEFT", 14, -46)
   P.quoi:SetWidth(312)
   P.quoi:SetWordWrap(true)
   P.quoi:SetMaxLines(3)
-  P.whoL = texte("GameFontHighlightSmall", "TOPLEFT", P.quoi, "BOTTOMLEFT", 0, -16) -- sous ce qui est livré, sans trou
+  P.whoL = texte("CarnetPetit", "TOPLEFT", P.quoi, "BOTTOMLEFT", 0, -16) -- sous ce qui est livré, sans trou
   P.who = champ(160, function(t)
     local p, i = ici()
     if p then ns.projetArtisan(p, t, i); redessiner() end
   end)
   P.who:SetPoint("LEFT", P.whoL, "RIGHT", 10, 0)
-  P.tipL = texte("GameFontHighlightSmall", "TOPLEFT", P.whoL, "BOTTOMLEFT", 0, -20)
+  P.tipL = texte("CarnetPetit", "TOPLEFT", P.whoL, "BOTTOMLEFT", 0, -20)
   P.tip = champ(60, function(t)
     local p, i = ici()
     local n = tonumber((t:gsub(",", ".")))
     if p then ns.projetOffre(p, n and n >= 0 and math.floor(n * 10000 + 0.5) or nil, i); redessiner() end
   end)
   P.tip:SetPoint("LEFT", P.tipL, "RIGHT", 10, 0)
-  texte("GameFontHighlightSmall", "LEFT", P.tip, "RIGHT", 4, 0):SetText("po")
+  texte("CarnetPetit", "LEFT", P.tip, "RIGHT", 4, 0):SetText("po")
   -- Les apports : un menu de cases à cocher (ce qui entre d'un autre bloc est toujours apporté, en titre).
-  P.apports = CreateFrame("DropdownButton", nil, P, "WowStyle1DropdownTemplate")
+  P.apports = lib.Choix(P)
   P.apports:SetWidth(120)
   P.apports:OverrideText("Apports")
   P.apports:SetPoint("LEFT", P.tip, "RIGHT", 34, 0)
@@ -166,10 +167,10 @@ local function construire()
       end
     end
   end)
-  P.etat = texte("GameFontHighlightSmall", "TOPLEFT", P.tipL, "BOTTOMLEFT", 0, -20)
+  P.etat = texte("CarnetPetit", "TOPLEFT", P.tipL, "BOTTOMLEFT", 0, -20)
   P.etat:SetWidth(312)
   -- Le bouton d'action : ce que le contrat attend maintenant.
-  P.go = CreateFrame("Button", nil, P, "UIPanelButtonTemplate")
+  P.go = lib.Bouton(P)
   P.go:SetSize(150, 22)
   P.go:SetPoint("BOTTOMLEFT", 14, 12)
   P.go:SetScript("OnClick", function()
@@ -194,7 +195,7 @@ local function construire()
     redessiner()
   end)
   -- Ce qui sert rarement : dans « Plus ».
-  P.plus = CreateFrame("DropdownButton", nil, P, "WowStyle1DropdownTemplate")
+  P.plus = lib.Choix(P)
   P.plus:SetWidth(90)
   P.plus:OverrideText("Plus")
   P.plus:SetPoint("LEFT", P.go, "RIGHT", 8, 0)
@@ -253,7 +254,7 @@ function sync()
   if v.incomplet then etat = etat .. " · |cffe6994destimation incomplète|r"
   elseif v.ecartPrix then etat = etat .. (" · caution %s%+.0f %%|r"):format(v.alertePrix and "|cffe64d4d" or "|cff59cc73", v.ecartPrix) end
   P.etat:SetText(etat)
-  P:SetHeight(38 + P.quoi:GetStringHeight() + 16 + 3 * 20 + 3 * 12 + 36) -- la hauteur suit ce qui est livré et apporté
+  P:SetHeight(46 + P.quoi:GetStringHeight() + 16 + 3 * 20 + 3 * 12 + 36) -- la hauteur suit ce qui est livré et apporté
   if lecture then
     P.go:SetText("Voir dans Contrats")
     P.go:SetEnabled(aVoir(v) ~= nil)
@@ -283,10 +284,9 @@ end
 local function boutonBande(zone)
   local b = zone.hsBouton
   if not b then
-    b = CreateFrame("Button", nil, zone, "UIPanelButtonTemplate") -- un bouton du jeu, à la hauteur de la bande (16)
-    b:SetNormalFontObject(GameFontNormalSmall)
-    b:SetHighlightFontObject(GameFontHighlightSmall)
-    b:SetDisabledFontObject(GameFontDisableSmall)
+    b = lib.Bouton(zone) -- à la hauteur de la bande (16)
+    b:SetNormalFontObject("CarnetEtiquette")
+    b:SetHighlightFontObject("CarnetEtiquette")
     b:SetText(" ")
     b.text = b:GetFontString()
     b:SetPoint("LEFT")
@@ -356,13 +356,12 @@ local function caseContrat(zone, p, i)
   if not b then
     b = CreateFrame("Button", nil, zone)
     b:SetAllPoints()
-    b.icone = b:CreateTexture(nil, "ARTWORK")
-    b.icone:SetSize(26, 26)
-    b.icone:SetPoint("TOPLEFT", 8, -5)
-    b.l1 = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.icone = lib.Icone(b, 26)
+    b.icone:SetPoint("TOPLEFT", 9, -5)
+    b.l1 = lib.Texte(b, "CarnetPetit")
     b.l1:SetPoint("TOPLEFT", 40, -6); b.l1:SetPoint("RIGHT", -6, 0)
     b.l1:SetJustifyH("LEFT"); b.l1:SetWordWrap(false)
-    b.l2 = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.l2 = lib.Texte(b, "CarnetPetit")
     b.l2:SetPoint("TOPLEFT", 40, -21); b.l2:SetPoint("RIGHT", -6, 0)
     b.l2:SetJustifyH("LEFT"); b.l2:SetWordWrap(false)
     b:SetScript("OnClick", function(self) ns.ouvrirPanneau(self.p, self.id) end)
@@ -401,14 +400,13 @@ local function ligneContrat(zone, k)
   if b then return b end
   b = CreateFrame("Button", nil, zone)
   b:SetHeight(HAUT)
-  b.icone = b:CreateTexture(nil, "ARTWORK")
-  b.icone:SetSize(20, 20)
+  b.icone = lib.Icone(b, 20)
   b.icone:SetPoint("TOPLEFT", 0, -2)
-  b.texte = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.texte = lib.Texte(b, "CarnetPetit")
   b.texte:SetPoint("TOPLEFT", 26, -4)
   b.texte:SetJustifyH("LEFT")
-  b.etat = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  b.abandon = CreateFrame("Button", nil, b, "UIPanelButtonTemplate")
+  b.etat = lib.Texte(b, "CarnetPetit")
+  b.abandon = lib.Bouton(b)
   b.abandon:SetSize(90, 20)
   b.abandon:SetPoint("TOPRIGHT", 0, -1)
   b.abandon:SetText("Abandonner")

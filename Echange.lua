@@ -5,6 +5,7 @@
 -- Non conforme : « Accepter » est grisé ; « Accepter quand même » demande une confirmation qui chiffre la perte.
 -- Un échange terminé n'est inscrit que si ton or et tes sacs ont bougé comme prévu ; sinon « à vérifier ».
 local _, ns = ...
+local lib = AzerothCommune
 
 -- Fonctions du jeu capturées au chargement ; si un addon chargé avant nous les a remplacées, on le dit (n° 38).
 local API, tampered = {}, false
@@ -63,19 +64,19 @@ local function build()
   panel = ns.newWindow("HandshakeEchangePanel", "Contrat", W, 300, { redimensionnable = false })
   table.remove(UISpecialFrames) -- Échap ferme l'échange, pas seulement le panneau (la fenêtre du socle s'y est mise en dernier)
   panel:SetFrameStrata("DIALOG")
-  panel.lines = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  panel.lines:SetPoint("TOPLEFT", 14, -38)
+  panel.lines = lib.Texte(panel, "CarnetPetit")
+  panel.lines:SetPoint("TOPLEFT", 14, -46)
   panel.lines:SetPoint("RIGHT", -14, 0)
   panel.lines:SetJustifyH("LEFT")
   panel.lines:SetSpacing(3)
-  panel.verdict = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  panel.verdict:SetPoint("TOPLEFT", panel.lines, "BOTTOMLEFT", 0, -10)
-  panel.notes = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  panel.notes:SetPoint("TOPLEFT", panel.verdict, "BOTTOMLEFT", 0, -6)
+  panel.verdict = lib.Texte(panel, "CarnetTitre")
+  panel.verdict:SetPoint("TOPLEFT", panel.lines, "BOTTOMLEFT", 4, -12)
+  panel.notes = lib.Texte(panel, "CarnetPetit")
+  panel.notes:SetPoint("TOPLEFT", panel.verdict, "BOTTOMLEFT", -4, -8)
   panel.notes:SetPoint("RIGHT", -14, 0)
   panel.notes:SetJustifyH("LEFT")
   local function button(text, w)
-    local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    local b = lib.Bouton(panel)
     b:SetSize(w, 22)
     b:SetText(text)
     return b
@@ -86,9 +87,9 @@ local function build()
   panel.force:SetPoint("BOTTOMRIGHT", -14, 12)
   -- Plusieurs contrats avec lui : un menu déroulant pour choisir celui que l'échange doit respecter (skill ui-addon :
   -- plus de > qui les fait défiler). Tous sont avec la même personne : chacun se reconnaît à son premier objet.
-  panel.switch = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+  panel.switch = lib.Choix(panel)
   panel.switch:SetWidth(200)
-  panel.switch:SetPoint("TOPLEFT", 10, -30) -- sous la barre de titre ; montré, le texte descend (ns.refreshTradePanel)
+  panel.switch:SetPoint("TOPLEFT", 14, -42) -- sous le titre ; montré, le texte descend (ns.refreshTradePanel)
   panel.switch:SetupMenu(function(_, root)
     for i, c in ipairs(contracts) do
       local l = c.o[1] or c.m[1]
@@ -166,7 +167,7 @@ function ns.refreshTradePanel()
   for id in pairs(s.get.items) do last.counts[id] = GetItemCount(id) end
   panel.switch:SetShown(#contracts > 1)
   local menu = #contracts > 1 and 28 or 0 -- la place du menu des contrats, au-dessus du texte
-  panel.lines:SetPoint("TOPLEFT", 14, -38 - menu)
+  panel.lines:SetPoint("TOPLEFT", 14, -46 - menu)
   if #contracts > 1 then panel.switch:GenerateMenu() end -- la liste a pu changer depuis la dernière ouverture
   panel.lines:SetText(lineText(c, me, s, r))
   local notes = {}
@@ -176,10 +177,11 @@ function ns.refreshTradePanel()
   if r.empty then panel.verdict:SetText("|cff999999Rien de posé|r")
   elseif r.ok then panel.verdict:SetText(OK .. " |cff59cc73CONFORME AU CONTRAT|r")
   else panel.verdict:SetText((s.api or s.unknown) and "|cff999999? NON VÉRIFIÉ|r" or NO .. " |cffe64d4dNON CONFORME|r") end
+  lib.Surligner(panel.verdict, r.empty and "trait" or r.ok and "olive_clair" or (s.api or s.unknown) and "trait" or "brique_clair")
   panel.force:SetShown(not r.ok and not r.empty and override ~= last.sig)
   panel.force:SetText("Accepter quand même")
   panel.force.armed = nil
-  panel:SetHeight(panel.lines:GetStringHeight() + panel.notes:GetStringHeight() + 120 + menu)
+  panel:SetHeight(46 + menu + panel.lines:GetStringHeight() + 12 + panel.verdict:GetStringHeight() + 8 + panel.notes:GetStringHeight() + 50)
   -- Accepter : grisé si non conforme ; après tout changement, réarmé au bout d'une seconde (P7).
   armToken = armToken + 1
   local token = armToken
